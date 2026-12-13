@@ -13,7 +13,7 @@
 
     OFFLINE: { minSeconds: 60, maxSeconds: 8 * 3600, baseEfficiency: 0.5, longNapBonus: 0.25, achBonus: 0.25, minEventCountdown: 30 },
 
-    CLICK: { trashPerRaccoon: 1, clothesPerClick: 0.1, stickyPassiveFraction: 0.02 },
+    CLICK: { maxPerSecond: 8, trashPerRaccoon: 1, clothesPerClick: 0.1, stickyPassiveFraction: 0.02 },
     AUTO_CLICKS: { autoClick1: 1, autoClick2: 2 },   // clicks/s granted by QoL unlocks (additive)
 
     SKUNK: {

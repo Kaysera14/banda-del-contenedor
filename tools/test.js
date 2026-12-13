@@ -443,6 +443,10 @@ test('challenge start / complete / abandon', () => {
   ok(s.runTotal === 0 && s.creatures.raccoon === 1, 'run reset');
   ok(s.challenge.active === 'strike' && s.creatures.opossum === 15, 'active + start bonus');
   ok(E.clickValue(s) === 0, 'strike: no click trash');
+  { const k = fresh(); k.creatures.raccoon = 1; let n = 0;
+    for (let i = 0; i < 20; i++) if (E.click(k)) n++;
+    ok(n === DATA.CONFIG.CLICK.maxPerSecond && k.stats.clicks === n, 'manual clicks capped per second');
+    E.tick(k, 1, () => 0.5); ok(E.click(k) !== null, 'cap resets next second'); }
   const c0 = s.clothes; E.click(s); ok(s.clothes > c0, 'strike: clicks still give clothes');
   ok(!E.startChallenge(s, 'strike'), 'only one at a time');
   ok(E.challengeProgress(s).goal === DATA.CHALLENGES[0].goal, 'progress');

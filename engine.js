@@ -213,7 +213,13 @@
     s.trash += n; s.runTotal += n; s.stats.lifetimeTrash += n;
     if (s.runTotal > s.stats.bestRunTotal) s.stats.bestRunTotal = s.runTotal;
   }
+  // Hard cap on manual clicks per second of game time (blocks external autoclickers).
+  // Returns null when the click is ignored.
   function click(s) {
+    const sec = Math.floor(s.time);
+    if (!s.clickWin || s.clickWin.sec !== sec) s.clickWin = { sec, n: 0 };
+    if (s.clickWin.n >= CONFIG.CLICK.maxPerSecond) return null;
+    s.clickWin.n++;
     s.stats.clicks++;
     const trash = clickValue(s);
     const clothes = rates(s).clothesPerClick;
