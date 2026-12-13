@@ -1549,7 +1549,7 @@
         const grid = h('div', 'cards');
         shown.forEach(rc => {
           const card = h('div', 'card recipe');
-          const hd = cardHead(null, tr('recipe.' + rc.id + '.name'), tr('ui.consumable'));
+          const hd = cardHead(null, tr('recipe.' + rc.id + '.name'), tr('ui.consumes'));
           card.appendChild(hd);
           const desc = h('p', 'desc');
           card.appendChild(desc);
