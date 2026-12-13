@@ -298,7 +298,7 @@ const CHALLENGES = [
   { id: 'strike',       icon: '✋', unlock: { stat: 'feasts', n: 1 },   goal: 1.5e5, restrict: { noClickTrash: true },             startBonus: { opossum: 15 }, reward: { clickBaseMult: 2 } },
   { id: 'diet',         icon: '🥗', unlock: { stat: 'feasts', n: 3 },   goal: 4e4,   restrict: { trashMult: 0.1 },                 startBonus: null,           reward: { allMult: 3 } },
   { id: 'raccoonsOnly', icon: '🦝', unlock: { stat: 'feasts', n: 5 },   goal: 1e8,   restrict: { noHire: ['opossum', 'skunk'] },   startBonus: null,           reward: { coatRaccoons: 2, coatMult: 2 } },
-  { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 5e8,   restrict: { noSecondary: true },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
+  { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 5e8,   goalBestFraction: 0.4, restrict: { noSecondary: true, clickMult: 0.5 },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
   { id: 'inflation',    icon: '📈', unlock: { stat: 'harvests', n: 1 }, goal: 1e9,   restrict: { growthAdd: 0.1 },                 startBonus: null,           reward: { growthAdd: -0.02 } },
   { id: 'amnesia',      icon: '❓', unlock: { stat: 'harvests', n: 2 }, goal: 3e9,   restrict: { noResearch: true },               startBonus: null,           reward: { researchCostMult: 0.1, tangerineMult: 2 } },
 ];
@@ -424,7 +424,7 @@ Resolved by `Engine.statValue(state, path)`:
   monument: 0,            // stages bought, 0..10
   won: false,
   // ---------- challenges ----------
-  challenge: { active: null, done: { strike: false, diet: false, raccoonsOnly: false, recycling: false, inflation: false, amnesia: false } },
+  challenge: { active: null, goal: 0, done: { strike: false, diet: false, raccoonsOnly: false, recycling: false, inflation: false, amnesia: false } },
   // ---------- events & timed effects ----------
   events: { nextIn: 150 /* CONFIG.EVENTS.firstAt */, pending: null /* {id, remaining} */, lastKind: 'bad' /* forces first event good */, log: [] /* {t, id, kind, claimed:bool|null} newest first, max 20 */ },
   effects: [],            // [{ id, mods: {click?,passive?,secondary?,all?}, remaining, duration }]
@@ -534,6 +534,7 @@ qol(s, key) = some achievement with unlock === key is in s.ach
 | `startChallenge(s, id)` | bool | Unlocked, not done, none active. Calls `doFeast(s, {force:true})` (awards tangerines if gain ≥ 1, resets run even if gain = 0), then `challenge.active = id`, applies `startBonus` (adds creatures). Completion (tick step 6) also ends the run with a forced Feast. |
 | `abandonChallenge(s)` | void | `challenge.active = null` (no reset) |
 | `challengeProgress(s)` | `{id, cur, goal}` \| null | |
+| `challengeGoal(s, id)` | number | max(base goal, goalBestFraction × stats.bestRunTotal); the frozen `s.challenge.goal` while that challenge is active |
 | `feastGain(s)` | int | §4.5 (softcapped) |
 | `feastSoftcap(s)` | number | §4.5: gain above which tangerines grow with the square root |
 | `orchardRate(s)` | number | Orchard tangerines/s = `[0, 0.01, 0.02, 0.04][G(orchard)] × feastGain`; 0 while a challenge is active |
@@ -566,7 +567,7 @@ qol(s, key) = some achievement with unlock === key is in s.ach
 4. **Production** (rates evaluated once, at the start of this step): `gainTrash(passiveRate × dt + clickValue × autoClicksPerSec × dt)`; `clothes += rates.clothes × dt; paper += rates.paper × dt; glass += rates.glass × dt`; `stats.clicks` is **not** incremented by auto-clicks.
 4b. **Orchard:** `orchardAcc += orchardRate × dt`; whole = `floor(orchardAcc)`; if ≥ 1: `orchardAcc −= whole`, `tangerines += whole; tangerinesCycle += whole; stats.tangerinesEarned += whole` (not a Feast: `stats.feasts` unchanged, no reset). `state.tangerines` stays an integer.
 5. **Events:** if `pending`: `pending.remaining -= dt`; if ≤ 0 → log `claimed:false`, clear, notice `eventMissed`. Else: `nextIn -= dt`; if `nextIn ≤ 0` → `id = rollEvent(s, rng)`; `nextIn = (240 + rng() × 240) × 0.8^T(nose)`; (Feast, Harvest, challenge start/completion never touch `nextIn`) if id: `stats.eventsSeen++`, `lastKind = kind`, push log, notice `event`; if good → `pending = {id, remaining: 60 + 30 × T(nose)}`, and if `G(catcher) && auto.claim` claim immediately (notice `eventClaimed`); if bad → `applyEvent` now, `stats.badEvents++`.
-6. **Challenge:** if active and `runTotal ≥ goal` → `done[id] = true`, `active = null`, then `gain = doFeast(s, {force:true})` (normal Feast: tangerines if gain ≥ 1, run reset even if 0 — everything bought during the challenge is lost), notice `challengeDone` with `data: {gain}`.
+6. **Challenge:** if active and `runTotal ≥ challengeGoal(s, id)` (completion tops the Feast gain up to `CONFIG.CHALLENGE.minTangerines`) → `done[id] = true`, `active = null`, then `gain = doFeast(s, {force:true})` (normal Feast: tangerines if gain ≥ 1, run reset even if 0 — everything bought during the challenge is lost), notice `challengeDone` with `data: {gain}`.
 7. **Automation:** `runAutomation(s)` (§4.10).
 8. **Achievements:** `checkAchievements(s)` → notices `achievement`.
 

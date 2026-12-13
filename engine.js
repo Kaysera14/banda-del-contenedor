@@ -29,7 +29,7 @@
       gshop: zeroMap(GSHOP),
       monument: 0,
       won: false,
-      challenge: { active: null, done: Object.fromEntries(CHALLENGES.map((c) => [c.id, false])) },
+      challenge: { active: null, goal: 0, done: Object.fromEntries(CHALLENGES.map((c) => [c.id, false])) },
       events: { nextIn: CONFIG.EVENTS.firstAt, pending: null, lastKind: 'bad', log: [] },
       effects: [],
       auto: { skunk: true, hire: { raccoon: true, opossum: true, skunk: true }, research: true,
@@ -137,7 +137,8 @@
       * Math.pow(rv('gloves'), L(s, 'gloves'))
       * (1 + REC.cart.effect.clickMultAdd * s.crafted.cart)
       * Math.pow(tv('paws'), T(s, 'paws')) * allMult(s);
-    return (base + rv('sticky') * L(s, 'sticky') * passiveRate(s)) * effectMult(s, 'click');
+    const rcm = restrict(s).clickMult !== undefined ? restrict(s).clickMult : 1;
+    return (base + rv('sticky') * L(s, 'sticky') * passiveRate(s)) * effectMult(s, 'click') * rcm;
   }
   function autoClicksPerSec(s) {
     let n = 0;
@@ -430,19 +431,28 @@
 
   // ===================== challenges =====================
   function challengeUnlocked(s, id) { return !!CH[id] && checkCond(s, CH[id].unlock); }
+  // Goal scales with the player's record run so a challenge started late is not instant.
+  // Frozen in s.challenge.goal when the challenge starts.
+  function challengeGoal(s, id) {
+    if (!CH[id]) return null;
+    if (s.challenge.active === id && s.challenge.goal > 0) return s.challenge.goal;
+    return Math.max(CH[id].goal, (CH[id].goalBestFraction || 0) * s.stats.bestRunTotal);
+  }
   function startChallenge(s, id) {
     if (!CH[id] || !challengeUnlocked(s, id) || s.challenge.done[id] || s.challenge.active) return false;
+    const goal = challengeGoal(s, id);
     doFeast(s, { force: true });
     s.challenge.active = id;
+    s.challenge.goal = goal;
     const b = CH[id].startBonus;
     if (b) for (const k in b) s.creatures[k] += b[k];
     return true;
   }
-  function abandonChallenge(s) { s.challenge.active = null; }
+  function abandonChallenge(s) { s.challenge.active = null; s.challenge.goal = 0; }
   function challengeProgress(s) {
     const a = s.challenge.active;
     if (!a || !CH[a]) return null;
-    return { id: a, cur: s.runTotal, goal: CH[a].goal };
+    return { id: a, cur: s.runTotal, goal: challengeGoal(s, a) };
   }
 
   // ===================== prestige (§4.5–4.8) =====================
@@ -471,7 +481,7 @@
   }
   function addTangerines(s, n) { s.tangerines += n; s.tangerinesCycle += n; s.stats.tangerinesEarned += n; }
   // Prestige gains are computed as if no challenge were active ("normal" gain: boosts on).
-  const noChallenge = (s) => Object.assign({}, s, { challenge: { active: null, done: s.challenge.done } });
+  const noChallenge = (s) => Object.assign({}, s, { challenge: { active: null, goal: 0, done: s.challenge.done } });
   function canFeast(s) { return feastGain(s) >= 1; }
   function resetRun(s, kind) {
     const keepIdx = kind === 'feast' ? G(s, 'den') : 0;
@@ -493,7 +503,7 @@
   function doFeast(s, opts = {}) {
     const gain = feastGain(noChallenge(s));
     if (!opts.force && gain < 1) return 0;
-    s.challenge.active = null;
+    s.challenge.active = null; s.challenge.goal = 0;
     if (gain >= 1) { addTangerines(s, gain); s.stats.feasts++; }
     resetRun(s, 'feast');
     return gain;
@@ -507,7 +517,7 @@
   function doHarvest(s) {
     const gain = harvestGain(noChallenge(s));
     if (gain < 1) return 0;
-    s.challenge.active = null;
+    s.challenge.active = null; s.challenge.goal = 0;
     s.grapes += gain; s.stats.grapesEarned += gain; s.stats.harvests++;
     const keepAuto = G(s, 'heritage') >= 1;
     for (const it of TSHOP) if (!(keepAuto && it.category === 'automation')) s.tshop[it.id] = 0;
@@ -660,10 +670,17 @@
     }
     // 6. challenge
     const a = s.challenge.active;
-    if (a && CH[a] && s.runTotal >= CH[a].goal) {
-      // completing a challenge ends the run with an automatic Feast (normal gain, reward already active)
-      s.challenge.done[a] = true; s.challenge.active = null;
-      const gain = doFeast(s, { force: true });
+    if (a && CH[a] && s.runTotal >= challengeGoal(s, a)) {
+      // completing a challenge ends the run with an automatic Feast (normal gain, reward already active),
+      // topped up to a minimum so every completion pays some tangerines
+      s.challenge.done[a] = true; s.challenge.active = null; s.challenge.goal = 0;
+      let gain = doFeast(s, { force: true });
+      const min = CONFIG.CHALLENGE.minTangerines;
+      if (gain < min) {
+        const extra = min - gain;
+        s.tangerines += extra; s.tangerinesCycle += extra; s.stats.tangerinesEarned += extra;
+        gain = min;
+      }
       notices.push({ type: 'challengeDone', id: a, data: { gain } });
     }
     // 7. automation
@@ -709,7 +726,7 @@
   function nextGoal(s, cps = 0) {
     let g;
     const a = s.challenge.active;
-    if (a && CH[a]) g = { key: 'goal.challenge', params: { name: a }, cur: s.runTotal, target: CH[a].goal, trash: true };
+    if (a && CH[a]) g = { key: 'goal.challenge', params: { name: a }, cur: s.runTotal, target: challengeGoal(s, a), trash: true };
     else if (s.stats.feasts === 0) {
       const list = CONFIG.GOALS_EARLY;
       let target = list[list.length - 1];
@@ -750,6 +767,7 @@
     const s = mergeInto(newState(), o);
     // special fields (null defaults, arrays, free-form maps)
     if (isObj(o.challenge) && typeof o.challenge.active === 'string' && CH[o.challenge.active]) s.challenge.active = o.challenge.active;
+    if (isObj(o.challenge) && typeof o.challenge.goal === 'number' && isFinite(o.challenge.goal) && o.challenge.goal > 0) s.challenge.goal = o.challenge.goal;
     if (isObj(o.events)) {
       const p = o.events.pending;
       if (isObj(p) && EV[p.id] && typeof p.remaining === 'number' && isFinite(p.remaining)) s.events.pending = { id: p.id, remaining: p.remaining };
@@ -813,7 +831,7 @@
     researchCost, researchVisible, buyResearch,
     skunkDuration, skunkCooldown, canActivateSkunks, activateSkunks,
     tick, rollEvent, applyEvent, claimEvent, dismissEvent,
-    challengeUnlocked, startChallenge, abandonChallenge, challengeProgress,
+    challengeUnlocked, challengeGoal, startChallenge, abandonChallenge, challengeProgress,
     feastGain, feastSoftcap, orchardRate, nextTangerineAt, canFeast, doFeast, harvestGain, nextGrapeAt, canHarvest, doHarvest,
     tshopCost, gshopCost, buyTshop, buyGshop, monumentCost, buyMonument,
     checkAchievements, runAutomation, offlineProgress, serialize, deserialize, nextGoal, fmt, fmtTime,

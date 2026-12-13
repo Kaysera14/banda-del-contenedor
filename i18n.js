@@ -192,7 +192,7 @@ const I18N = {
     'challenge.raccoonsOnly.reward': 'El abrigo pide 2 mapaches en vez de 3 y produce ×2',
     'challenge.recycling.name': 'Semana del Reciclaje',
     'challenge.recycling.desc': 'Llega a {goal} de basura sin ropa, papel ni cristal',
-    'challenge.recycling.restrict': 'Nada de ropa, papel ni cristal (adiós recetas)',
+    'challenge.recycling.restrict': 'Nada de ropa, papel ni cristal (adiós recetas) y los clics dan ×0,5',
     'challenge.recycling.reward': 'Recetas un 25% más baratas y ropa, papel y cristal ×2',
     'challenge.inflation.name': 'Inflación vecinal',
     'challenge.inflation.desc': 'Llega a {goal} de basura con los precios por las nubes',
@@ -378,7 +378,7 @@ const I18N = {
 
     // ---------- challenges ----------
     'challenges.title': 'Retos',
-    'challenges.intro': 'Empezar un reto hace un Festín y aplica una norma a la nueva ronda. Durante el reto, las mandarinas y uvas sin gastar no dan bonus. Si llegas a la meta, el premio es para siempre y la ronda termina con un Festín.',
+    'challenges.intro': 'Empezar un reto hace un Festín y aplica una norma a la nueva ronda. Durante el reto, las mandarinas y uvas sin gastar no dan bonus. Si llegas a la meta, el premio es para siempre y la ronda termina con un Festín que da al menos 3 mandarinas. La meta crece con tu mejor ronda y se fija al empezar el reto.',
     'challenges.start': 'Empezar',
     'challenges.abandon': 'Abandonar',
     'challenges.active': 'En curso',
@@ -693,7 +693,7 @@ const I18N = {
     'challenge.raccoonsOnly.reward': 'Coats need 2 raccoons instead of 3 and produce ×2',
     'challenge.recycling.name': 'Recycling Week',
     'challenge.recycling.desc': 'Reach {goal} trash with no clothes, paper or glass',
-    'challenge.recycling.restrict': 'No clothes, paper or glass (so long, recipes)',
+    'challenge.recycling.restrict': 'No clothes, paper or glass (so long, recipes) and clicks give ×0.5',
     'challenge.recycling.reward': 'Recipes 25% cheaper and clothes, paper and glass ×2',
     'challenge.inflation.name': 'Neighbourhood Inflation',
     'challenge.inflation.desc': 'Reach {goal} trash with prices through the roof',
@@ -879,7 +879,7 @@ const I18N = {
 
     // ---------- challenges ----------
     'challenges.title': 'Challenges',
-    'challenges.intro': 'Starting a challenge performs a Feast and applies a rule to the new run. During a challenge, unspent tangerines and grapes give no boost. Reach the goal and the reward is yours forever, then the run ends with a Feast.',
+    'challenges.intro': 'Starting a challenge performs a Feast and applies a rule to the new run. During a challenge, unspent tangerines and grapes give no boost. Reach the goal and the reward is yours forever, then the run ends with a Feast worth at least 3 tangerines. Goals grow with your best run and are fixed when the challenge starts.',
     'challenges.start': 'Start',
     'challenges.abandon': 'Abandon',
     'challenges.active': 'In progress',

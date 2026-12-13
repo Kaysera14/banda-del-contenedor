@@ -460,7 +460,22 @@ test('challenge start / complete / abandon', () => {
   const lo = fresh(); lo.stats.feasts = 3; E.startChallenge(lo, 'diet'); lo.creatures.raccoon = 9;
   E.gainTrash(lo, DATA.CHALLENGES[1].goal);
   const ln = E.tick(lo, 0.1, () => 0.5).find((x) => x.type === 'challengeDone');
-  ok(ln && ln.data.gain === 0 && lo.stats.feasts === 3 && lo.creatures.raccoon === 1 && lo.challenge.done.diet, 'zero-gain completion resets only');
+  const minT = DATA.CONFIG.CHALLENGE.minTangerines;
+  ok(ln && ln.data.gain === minT && lo.tangerines === minT && lo.tangerinesCycle === minT && lo.stats.feasts === 3 && lo.creatures.raccoon === 1 && lo.challenge.done.diet, 'low-gain completion resets and pays the minimum tangerines');
+  // goal scales with the record run and is frozen at start
+  const g = fresh(); g.stats.feasts = 8; g.stats.bestRunTotal = 1e12;
+  const rcy = DATA.CHALLENGES.find((c) => c.id === 'recycling');
+  near(E.challengeGoal(g, 'recycling'), rcy.goalBestFraction * 1e12, 'goal = fraction of record run');
+  ok(E.startChallenge(g, 'recycling') && g.challenge.goal > 0, 'goal frozen at start');
+  const frozen = g.challenge.goal; g.stats.bestRunTotal = 1e15;
+  ok(E.challengeGoal(g, 'recycling') === frozen && E.challengeProgress(g).goal === frozen, 'frozen goal ignores later records');
+  E.gainTrash(g, frozen * 0.99); ok(!E.tick(g, 0.1, () => 0.5).some((x) => x.type === 'challengeDone'), 'not done below frozen goal');
+  near(E.challengeGoal(fresh(), 'strike'), DATA.CHALLENGES[0].goal, 'base goal is the floor');
+  const r2 = fresh(); r2.creatures.raccoon = 10; const cvN = E.clickValue(r2);
+  r2.challenge.active = 'recycling'; near(E.clickValue(r2), cvN * rcy.restrict.clickMult, 'recycling halves clicks');
+  E.abandonChallenge(g); ok(g.challenge.goal === 0, 'abandon clears goal');
+  const sv = fresh(); sv.challenge.active = 'diet'; sv.challenge.goal = 5e6;
+  ok(E.deserialize(E.serialize(sv)).challenge.goal === 5e6, 'goal survives save/load');
   const t = fresh(); t.creatures.raccoon = 1;
   t.challenge.done.strike = true;
   near(E.clickValue(t), 2 * E.allMult(t), 'strike reward base click x2');

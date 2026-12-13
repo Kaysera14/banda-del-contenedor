@@ -141,7 +141,7 @@ Effects with the same id refresh their duration (no stacking); different effects
 
 - Tab **Retos / Challenges** appears after the first Feast. One challenge at a time.
 - **Start** = performs a Feast (awarding tangerines if gain ≥ 1) and then applies the restriction to the new run. The UI shows the pending tangerines in the confirm dialog.
-- **Complete** = the run total reaches the goal → reward granted forever and the run **ends with an automatic Feast**: the normal Feast gain for that run is awarded (0 if below 1 🍊) and the run resets, so everything bought during the challenge is lost. Toast "challenge complete (+N 🍊)".
+- **Complete** = the run total reaches the goal → reward granted forever and the run **ends with an automatic Feast**: the normal Feast gain for that run is awarded (topped up to at least 3 🍊) and the run resets, so everything bought during the challenge is lost. Toast "challenge complete (+N 🍊)".
 - **No unspent boosts:** while a challenge is active the unspent-tangerine and unspent-grape boosts (trash and tangerine gain) are ×1. Permanent upgrades (shops, monument, achievements, challenge rewards) still apply.
 - **Abandon** = restriction lifted, no reset, no reward. Feast or Harvest during a challenge abandons it.
 - Rewards are permanent (survive every reset).
@@ -151,11 +151,11 @@ Effects with the same id refresh their duration (no stacking); different effects
 | 1 | `strike` | Huelga de patas / Paw Strike | 1 Feast | Clicks (manual and auto) give **no trash** (they still give clothes). Start with 15 free opossums. Only passive income | 1.5e5 | **Base click ×2** ("+100% base click gain") |
 | 2 | `diet` | Dieta estricta / Strict Diet | 3 Feasts | All trash gains ×0.1 (−90%) | 4e4 | All trash ×3 |
 | 3 | `raccoonsOnly` | Solo mapaches / Raccoons Only | 5 Feasts | Cannot hire opossums or skunks | 1e8 | Coat needs 2 raccoons instead of 3 and produces ×2 |
-| 4 | `recycling` | Semana del Reciclaje / Recycling Week | 8 Feasts | No clothes, paper or glass at all (no recipes) | 5e8 | Recipe trash-type costs ×0.75 and secondary yields ×2 |
+| 4 | `recycling` | Semana del Reciclaje / Recycling Week | 8 Feasts | No clothes, paper or glass at all (no recipes); clicks ×0.5 | 5e8 | Recipe trash-type costs ×0.75 and secondary yields ×2 |
 | 5 | `inflation` | Inflación vecinal / Neighbourhood Inflation | 1 Harvest | Creature cost growth +0.10 | 1e9 | Creature cost growth −0.02 |
 | 6 | `amnesia` | Amnesia / Amnesia | 2 Harvests | No research (kept levels count as 0) | 3e9 | Research costs ×0.1 and tangerine gain ×2 |
 
-Goals are tuned so that, started at the moment the reference bot (2.5 clicks/s) unlocks them, every challenge takes at least ~1.5 min (sim medians: 10, 6, 7, 6, 8, 10 min). Very fast clickers can still blitz Raccoons Only / Recycling Week.
+Goals scale with the record run: goal = max(base goal, fraction × stats.bestRunTotal), fixed when the challenge starts (fractions: strike 0.5, diet 0.1, raccoonsOnly 1, recycling 0.4, inflation 1, amnesia 0.5). A challenge started late, after big grape upgrades, is no longer instant. Completion pays at least CONFIG.CHALLENGE.minTangerines (3) tangerines. Sim run lengths (min / median): cps 1 ≥ 1:43; cps 2.5 ≥ 4:45, medians 7–14 min; cps 5 medians ≥ 1:37 but single seeds of Recycling can still finish in ~25 s, and very fast clickers (8/s) can still blitz Raccoons Only and Inflation.
 
 ## 10. Prestige layers
 

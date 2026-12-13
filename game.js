@@ -1478,7 +1478,7 @@
     challenges: {
       sig() {
         const s = state;
-        return CHALLENGES.map(c => challengeStatus(c.id)).join(',');
+        return CHALLENGES.map(c => challengeStatus(c.id) + ':' + F(Engine.challengeGoal(s, c.id))).join(',');
       },
       build(root, refs) {
         root.appendChild(paneHead(tr('challenges.title')));
@@ -1500,12 +1500,12 @@
             return;
           }
           if (st === 'done') hd._extra.appendChild(icon('check'));
-          card.appendChild(h('p', 'desc', tr('challenge.' + c.id + '.desc', { goal: F(c.goal) })));
-          card.appendChild(h('p', 'restrict', tr('challenge.' + c.id + '.restrict', { goal: F(c.goal) })));
-          card.appendChild(h('p', 'goal-line', tr('challenges.goal', { goal: F(c.goal) })));
+          card.appendChild(h('p', 'desc', tr('challenge.' + c.id + '.desc', { goal: F(Engine.challengeGoal(state, c.id)) })));
+          card.appendChild(h('p', 'restrict', tr('challenge.' + c.id + '.restrict', { goal: F(Engine.challengeGoal(state, c.id)) })));
+          card.appendChild(h('p', 'goal-line', tr('challenges.goal', { goal: F(Engine.challengeGoal(state, c.id)) })));
           const rw = h('p', 'reward');
           rw.appendChild(h('span', 'reward-k', tr('challenges.reward')));
-          rw.appendChild(document.createTextNode(tr('challenge.' + c.id + '.reward', { goal: F(c.goal) })));
+          rw.appendChild(document.createTextNode(tr('challenge.' + c.id + '.reward', { goal: F(Engine.challengeGoal(state, c.id)) })));
           card.appendChild(rw);
           const ref = { id: c.id, card, hd };
           if (st === 'active') {
@@ -1886,7 +1886,7 @@
     const s = state;
     if (s.challenge.active) { sfx('error'); return; }
     const body = h('div');
-    body.appendChild(h('p', 'restrict', tr('challenge.' + id + '.restrict', { goal: F(CH[id].goal) })));
+    body.appendChild(h('p', 'restrict', tr('challenge.' + id + '.restrict', { goal: F(Engine.challengeGoal(state, id)) })));
     body.appendChild(h('p', null, tr('challenges.confirmBody', { gain: F(Engine.feastGain(s)) })));
     confirmModal(tr('challenges.confirmTitle') + ' — ' + tr('challenge.' + id + '.name'), body, () => {
       if (Engine.startChallenge(state, id)) { sfx('challengeStart'); afterPrestige(); }

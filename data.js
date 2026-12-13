@@ -41,6 +41,8 @@
       logSize: 20,
     },
 
+    CHALLENGE: { minTangerines: 3 },   // every completion pays at least this many tangerines
+
     AUTO: { hireBudgetFraction: 0.5, feastMinRunTime: 60, feastThresholds: [0.5, 1, 2, 4], feastDefaultThreshold: 1 },
 
     VISIBILITY: {                // UI unlock thresholds (engine exposes them via isUnlocked)
@@ -159,12 +161,12 @@
 
   // ===================== CONFIG: challenges =====================
   const CHALLENGES = [
-    { id: 'strike',       icon: '✋', unlock: { stat: 'feasts', n: 1 },   goal: 1.5e5, restrict: { noClickTrash: true },             startBonus: { opossum: 15 }, reward: { clickBaseMult: 2 } },
-    { id: 'diet',         icon: '🥗', unlock: { stat: 'feasts', n: 3 },   goal: 4e4,   restrict: { trashMult: 0.1 },                 startBonus: null,           reward: { allMult: 3 } },
-    { id: 'raccoonsOnly', icon: '🦝', unlock: { stat: 'feasts', n: 5 },   goal: 1e8,   restrict: { noHire: ['opossum', 'skunk'] },   startBonus: null,           reward: { coatRaccoons: 2, coatMult: 2 } },
-    { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 5e8,   restrict: { noSecondary: true },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
-    { id: 'inflation',    icon: '📈', unlock: { stat: 'harvests', n: 1 }, goal: 1e9,   restrict: { growthAdd: 0.1 },                 startBonus: null,           reward: { growthAdd: -0.02 } },
-    { id: 'amnesia',      icon: '❓', unlock: { stat: 'harvests', n: 2 }, goal: 3e9,   restrict: { noResearch: true },               startBonus: null,           reward: { researchCostMult: 0.1, tangerineMult: 2 } },
+    { id: 'strike',       icon: '✋', unlock: { stat: 'feasts', n: 1 },   goal: 1.5e5, goalBestFraction: 0.5, restrict: { noClickTrash: true },             startBonus: { opossum: 15 }, reward: { clickBaseMult: 2 } },
+    { id: 'diet',         icon: '🥗', unlock: { stat: 'feasts', n: 3 },   goal: 4e4, goalBestFraction: 0.1,   restrict: { trashMult: 0.1 },                 startBonus: null,           reward: { allMult: 3 } },
+    { id: 'raccoonsOnly', icon: '🦝', unlock: { stat: 'feasts', n: 5 },   goal: 1e8, goalBestFraction: 1,   restrict: { noHire: ['opossum', 'skunk'] },   startBonus: null,           reward: { coatRaccoons: 2, coatMult: 2 } },
+    { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 5e8, goalBestFraction: 0.4,   restrict: { noSecondary: true, clickMult: 0.5 },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
+    { id: 'inflation',    icon: '📈', unlock: { stat: 'harvests', n: 1 }, goal: 1e9, goalBestFraction: 1,   restrict: { growthAdd: 0.1 },                 startBonus: null,           reward: { growthAdd: -0.02 } },
+    { id: 'amnesia',      icon: '❓', unlock: { stat: 'harvests', n: 2 }, goal: 3e9, goalBestFraction: 0.5,   restrict: { noResearch: true },               startBonus: null,           reward: { researchCostMult: 0.1, tangerineMult: 2 } },
   ];
 
   // ===================== CONFIG: events =====================
