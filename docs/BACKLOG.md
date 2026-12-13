@@ -7,10 +7,17 @@ Ideas the owner wants to look at once the current work is finished. Not schedule
 1. **More visuals beyond the click area.** Show what the player owns, not only the dumpster: the raccoons in coats, the opossums, the skunks, the upgrades they have bought, and so on.
 2. **More progression layers.** Add further levels of progression beyond the current tangerine → grape chain.
 
-## Open items from earlier reviews
+## Open items
 
-- When a goal is reached, the goal bar only says "Ready" with no hint about what to do next (e.g. "go to Feast").
-- The Harvest tab with content and the late Golden Dumpster stages have not been checked on screen.
+- Late Golden Dumpster stages have not been checked on screen (the Harvest tab has).
 - The music has only been tested against a mock AudioContext; nobody has listened to it yet.
 - Between 900 and 1100 px wide, event cards and toasts still float over the tab panel.
-- No human playtest yet: the pacing was validated only by the simulator bot.
+- At about 5 clicks/s, Raccoons Only and Recycling challenges can still finish in 15–30 s (click-driven runs).
+- Paw Strike and Strict Diet goals are below 1M trash, so completing them resets the run and pays 0 tangerines.
+- Number format shows short values like "2.00K", which reads oddly inside sentences.
+- Not checked in a live run: completing a challenge on screen, the reduced-motion click feedback, every tab in Spanish.
+
+## Done
+
+- Goal bar "Ready" now says what to do next and links to the tab (playtest round 1, 097ef7a).
+- First human playtest done by the owner; 21 points applied (097ef7a).
