@@ -208,19 +208,22 @@ button { font: inherit; color: inherit; }
 
 /* ---------------------------------------------------------------- alley (the moment) */
 #alley {
-  position: relative;
+  position: relative; container-type: inline-size;
   display: flex; flex-direction: column;
   background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
   overflow: hidden;
 }
-.scene { position: relative; flex: 1; min-height: 300px; background: #120e0d; }
+.scene { position: relative; flex: 1; min-height: 300px; max-height: 165cqw; background: #120e0d; overflow: hidden; }
+/* The art is drawn at 380x560 and scaled to fit (meet), anchored to the ground; wall, pipe and lamp cord
+   extend past the viewBox so a taller or wider column shows more alley instead of cropping the gang. */
+.scene::after { content: ''; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 10px rgba(0, 0, 0, 0.55); }
 #dumpster {
   position: absolute; inset: 0; width: 100%; height: 100%;
   padding: 0; border: 0; background: none; cursor: pointer;
   touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
 }
 #dumpster:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; border-radius: 14px; }
-.scene-art { display: block; width: 100%; height: 100%; }
+.scene-art { display: block; width: 100%; height: 100%; overflow: visible; }
 .scene-light { opacity: var(--lamp); }
 :root[data-theme="farola"] .scene-light { opacity: 1; filter: saturate(1.2); }
 #bin, #lid, #raccoon { transform-box: fill-box; transform-origin: 50% 100%; }
