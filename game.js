@@ -829,7 +829,7 @@
   // per type, with a small mono count beside them. New sprites get a one-shot entrance (.sc-pop).
   // Viewbox 380×560 with xMidYMax slice: the bottom strip is what narrow/short scenes keep, so the
   // creatures stand on the ground (y≈508) and the wall props are extras for taller columns.
-  const SC_CAP = { raccoon: 6, opossum: 6, skunk: 5, coat: 1, cart: 1, truck: 1, perfume: 5 };
+  const SC_CAP = { raccoon: 6, opossum: 6, skunk: 5, skunkNap: 3, coat: 1, cart: 1, truck: 1, perfume: 5 };
   const SC_ART = {
     // feet at (0,0), facing the viewer
     raccoon: '<path d="M5 -5q9 -2 10 -13" fill="none" stroke="#2a2c30" stroke-width="4.5" stroke-linecap="round"/>' +
@@ -850,16 +850,20 @@
       '<circle cx="-16.8" cy="-8.6" r="1" fill="#d98a92"/><circle cx="-10" cy="-11" r="1" fill="#121214"/>' +
       (band ? '<path d="M-6 -7.5q2.5 1.6 5 0l-.6 1.8l2.6 1.8l-3.4 -.4l-1 2.2l-.6 -3q-1.4 -.4 -2 -2.4z" fill="#c4473d"/>' : ''),
     // feet at (0,0), facing right, tail up: on patrol
-    skunkUp: '<path d="M-6 -8C-14 -12 -16 -24 -8 -28c4 -2 7 1 5 4c-3 4 -6 8 -3 14z" fill="#1c1d21"/>' +
+    skunkUp: '<path d="M-6 -8C-14 -12 -16 -24 -8 -28c4 -2 7 1 5 4c-3 4 -6 8 -3 14z" fill="#1c1d21" stroke="#3a3d44" stroke-width=".9"/>' +
       '<path d="M-7 -10C-12 -14 -13 -22 -8 -25" fill="none" stroke="#ecebe6" stroke-width="1.8" stroke-linecap="round"/>' +
-      '<ellipse cy="-7" rx="8" ry="6.5" fill="#1c1d21"/><path d="M-6 -12q6 -3 13 -1" fill="none" stroke="#ecebe6" stroke-width="2" stroke-linecap="round"/>' +
-      '<ellipse cx="8" cy="-9" rx="4.5" ry="4" fill="#1c1d21"/><path d="M7 -13l2.2 4" stroke="#ecebe6" stroke-width="1.2" stroke-linecap="round"/>' +
+      '<ellipse cy="-7" rx="8" ry="6.5" fill="#1c1d21" stroke="#3a3d44" stroke-width=".9"/><path d="M-6 -12q6 -3 13 -1" fill="none" stroke="#ecebe6" stroke-width="2" stroke-linecap="round"/>' +
+      '<ellipse cx="8" cy="-9" rx="4.5" ry="4" fill="#1c1d21" stroke="#3a3d44" stroke-width=".9"/><path d="M7 -13l2.2 4" stroke="#ecebe6" stroke-width="1.2" stroke-linecap="round"/>' +
       '<circle cx="9.6" cy="-9.6" r=".9" fill="#f4ecd8"/><circle cx="12.2" cy="-8" r=".8" fill="#6a6c72"/>' +
       '<ellipse cx="-4" cy="-1.2" rx="2" ry="1.4" fill="#0c0d0f"/><ellipse cx="5" cy="-1.2" rx="2" ry="1.4" fill="#0c0d0f"/>',
     // curled up asleep (resting between patrols)
-    skunkNap: '<ellipse cy="-4.5" rx="8" ry="4.5" fill="#1c1d21"/>' +
-      '<path d="M-7 -4q2 -6 9 -5q5 1 5 4" fill="none" stroke="#ecebe6" stroke-width="1.6" stroke-linecap="round"/>' +
-      '<ellipse cx="5" cy="-3.4" rx="3.4" ry="2.8" fill="#1c1d21"/><path d="M4 -3.6h2.6" stroke="#6a6c72" stroke-width=".8" stroke-linecap="round"/>',
+    skunkNap: '<ellipse cx="5" cy="-10" rx="8.5" ry="5.6" transform="rotate(-22 5 -10)" fill="#1c1d21" stroke="#3a3d44" stroke-width=".9"/>' +
+      '<path d="M-1.5 -8.5q6 -6.5 13 -5" fill="none" stroke="#ecebe6" stroke-width="1.7" stroke-linecap="round"/>' +
+      '<ellipse cy="-4.4" rx="9.5" ry="4.8" fill="#1c1d21" stroke="#3a3d44" stroke-width=".9"/>' +
+      '<path d="M-6 -7.6q6 -2.4 11.5 -.6" fill="none" stroke="#ecebe6" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<ellipse cx="-8.6" cy="-3.4" rx="4.3" ry="3.5" fill="#1c1d21" stroke="#3a3d44" stroke-width=".8"/>' +
+      '<path d="M-10.4 -6.6l2.4 1.8" stroke="#ecebe6" stroke-width="1" stroke-linecap="round"/>' +
+      '<path d="M-10.6 -3.4h1.8" stroke="#8a8d93" stroke-width=".9" stroke-linecap="round"/><circle cx="-12.6" cy="-2.8" r=".8" fill="#8a8d93"/>',
     // Three Raccoons in a Trench Coat; feet at (0,0)
     coat: '<path d="M10 -9q9 1 12 7" fill="none" stroke="#2a2c30" stroke-width="4" stroke-linecap="round"/>' +
       '<path d="M10 -9q9 1 12 7" fill="none" stroke="#8d939b" stroke-width="4" stroke-dasharray="3 3"/>' +
@@ -1033,13 +1037,13 @@
         scTitle('research.gloves.name', L('gloves')) + scPut(0, 0, scPut(236, 323, SC_ART.glove, false) + scPut(250, 325, SC_ART.glove, false), scene.ready && !prev),
         count: s => L('gloves') > 0 ? 1 : 0 },
       // ---- the box: skunks nap on it between patrols
-      { layer: 'back', key: 'skunkNap', sig: s => Math.min(s.creatures.skunk, SC_CAP.skunk) + '|' + lab(s.creatures.skunk, SC_CAP.skunk), draw: (s, prev) => {
+      { layer: 'back', key: 'skunkNap', sig: s => Math.min(s.creatures.skunk, SC_CAP.skunkNap) + '|' + lab(s.creatures.skunk, SC_CAP.skunkNap), draw: (s, prev) => {
         const n = s.creatures.skunk;
         if (!n) return '';
         return scTitle('creature.skunk.name', n) +
-          scCrowd(n, SC_CAP.skunk, prev, i => [296 + i * 11, 393 - i * 1.1 - (i % 2) * 3], SC_ART.skunkNap) +
-          (n > SC_CAP.skunk ? scCount(318, 368, n) : '');
-      }, count: s => Math.min(s.creatures.skunk, SC_CAP.skunk), id: 'scSkunkNap' },
+          scCrowd(n, SC_CAP.skunkNap, prev, i => [300 + i * 21, 392 + i * 0.6], SC_ART.skunkNap) +
+          (n > SC_CAP.skunkNap ? scCount(318, 362, n) : '');
+      }, count: s => Math.min(s.creatures.skunk, SC_CAP.skunkNap), id: 'scSkunkNap' },
       { layer: 'back', key: 'cart', sig: s => Math.min(s.crafted.cart, 1) + '|' + lab(s.crafted.cart, 1), draw: (s, prev) => {
         const n = s.crafted.cart;
         if (!n) return '';

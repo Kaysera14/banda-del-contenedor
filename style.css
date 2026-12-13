@@ -229,8 +229,8 @@ button { font: inherit; color: inherit; }
 #bin, #lid, #raccoon { transform-box: fill-box; transform-origin: 50% 100%; }
 #crown { display: none; }
 #dumpster.crowned #crown { display: inline; }
-#skunkTail { opacity: 0; transition: opacity var(--t-enter) var(--ease); }
-#dumpster.skunked #skunkTail { opacity: 1; }
+/* the old single tail is replaced by the skunk sprites (on the box when resting, in front on patrol) */
+#skunkTail { display: none; }
 #dumpster.nudge #lid { animation: lidNudge 260ms var(--ease); }
 #dumpster.bump #bin { animation: binPress 180ms var(--ease); }
 #dumpster.bump #lid { animation: lidFlap 220ms var(--ease); }
