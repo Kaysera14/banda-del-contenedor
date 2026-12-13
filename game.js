@@ -809,6 +809,319 @@
     });
   }
 
+  // ---------------------------------------------------------------- alley scene: what the gang owns
+  // The SVG alley shows the player's progress: the crew in front of the dumpster, crafted recipes,
+  // research props and the Golden Dumpster stage. Every slot has a signature (drawn count, label,
+  // language); its group is rebuilt only when that changes, never per frame. Drawn sprites are capped
+  // per type, with a small mono count beside them. New sprites get a one-shot entrance (.sc-pop).
+  // Viewbox 380×560 with xMidYMax slice: the bottom strip is what narrow/short scenes keep, so the
+  // creatures stand on the ground (y≈508) and the wall props are extras for taller columns.
+  const SC_CAP = { raccoon: 6, opossum: 6, skunk: 5, coat: 1, cart: 1, truck: 1, perfume: 5 };
+  const SC_ART = {
+    // feet at (0,0), facing the viewer
+    raccoon: '<path d="M5 -5q9 -2 10 -13" fill="none" stroke="#2a2c30" stroke-width="4.5" stroke-linecap="round"/>' +
+      '<path d="M5 -5q9 -2 10 -13" fill="none" stroke="#8d939b" stroke-width="4.5" stroke-dasharray="3 3"/>' +
+      '<ellipse cy="-9" rx="8" ry="9" fill="#8d939b"/><ellipse cy="-7" rx="4.5" ry="5.5" fill="#b9bec5"/>' +
+      '<circle cx="-5.5" cy="-25" r="2.4" fill="#5b5f66"/><circle cx="5.5" cy="-25" r="2.4" fill="#5b5f66"/>' +
+      '<ellipse cy="-20" rx="7.5" ry="6" fill="#8d939b"/>' +
+      '<path d="M-7.5 -21q3.75 -3 7.5 -1q3.75 -2 7.5 1q-1 3 -4 3q-2 0 -3.5 -1.5q-1.5 1.5 -3.5 1.5q-3 0 -4 -3z" fill="#1b1c20"/>' +
+      '<circle cx="-3" cy="-20.3" r="1.1" fill="#f4ecd8"/><circle cx="3" cy="-20.3" r="1.1" fill="#f4ecd8"/>' +
+      '<ellipse cy="-16.5" rx="3" ry="2" fill="#e8e5de"/><ellipse cy="-17.3" rx="1.1" ry=".8" fill="#121214"/>' +
+      '<ellipse cx="-3.5" cy="-1" rx="2.6" ry="1.6" fill="#5b5f66"/><ellipse cx="3.5" cy="-1" rx="2.6" ry="1.6" fill="#5b5f66"/>',
+    // feet at (0,0), facing left; the bandana marks an Opossum Squad
+    opossum: (band) => '<path d="M9 -5q10 2 11 -4q1 -4 -2 -4" fill="none" stroke="#c98d93" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<ellipse cx="2" cy="-7" rx="9" ry="6.5" fill="#a9adb4"/><path d="M-6 -11q8 -5 16 -1q-8 -1 -16 1z" fill="#8a8f97"/>' +
+      '<ellipse cx="-4" cy="-1.2" rx="2" ry="1.5" fill="#2b2c30"/><ellipse cx="7" cy="-1.2" rx="2" ry="1.5" fill="#2b2c30"/>' +
+      '<circle cx="-6" cy="-14.5" r="2.2" fill="#2b2c30"/><circle cx="-6" cy="-14.5" r="1" fill="#c98d93"/>' +
+      '<ellipse cx="-8" cy="-10" rx="5.5" ry="4.5" fill="#e9e6df"/><path d="M-12 -12L-17 -8.5L-11 -7.5z" fill="#e9e6df"/>' +
+      '<circle cx="-16.8" cy="-8.6" r="1" fill="#d98a92"/><circle cx="-10" cy="-11" r="1" fill="#121214"/>' +
+      (band ? '<path d="M-6 -7.5q2.5 1.6 5 0l-.6 1.8l2.6 1.8l-3.4 -.4l-1 2.2l-.6 -3q-1.4 -.4 -2 -2.4z" fill="#c4473d"/>' : ''),
+    // feet at (0,0), facing right, tail up: on patrol
+    skunkUp: '<path d="M-6 -8C-14 -12 -16 -24 -8 -28c4 -2 7 1 5 4c-3 4 -6 8 -3 14z" fill="#1c1d21"/>' +
+      '<path d="M-7 -10C-12 -14 -13 -22 -8 -25" fill="none" stroke="#ecebe6" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<ellipse cy="-7" rx="8" ry="6.5" fill="#1c1d21"/><path d="M-6 -12q6 -3 13 -1" fill="none" stroke="#ecebe6" stroke-width="2" stroke-linecap="round"/>' +
+      '<ellipse cx="8" cy="-9" rx="4.5" ry="4" fill="#1c1d21"/><path d="M7 -13l2.2 4" stroke="#ecebe6" stroke-width="1.2" stroke-linecap="round"/>' +
+      '<circle cx="9.6" cy="-9.6" r=".9" fill="#f4ecd8"/><circle cx="12.2" cy="-8" r=".8" fill="#6a6c72"/>' +
+      '<ellipse cx="-4" cy="-1.2" rx="2" ry="1.4" fill="#0c0d0f"/><ellipse cx="5" cy="-1.2" rx="2" ry="1.4" fill="#0c0d0f"/>',
+    // curled up asleep (resting between patrols)
+    skunkNap: '<ellipse cy="-4.5" rx="8" ry="4.5" fill="#1c1d21"/>' +
+      '<path d="M-7 -4q2 -6 9 -5q5 1 5 4" fill="none" stroke="#ecebe6" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<ellipse cx="5" cy="-3.4" rx="3.4" ry="2.8" fill="#1c1d21"/><path d="M4 -3.6h2.6" stroke="#6a6c72" stroke-width=".8" stroke-linecap="round"/>',
+    // Three Raccoons in a Trench Coat; feet at (0,0)
+    coat: '<path d="M10 -9q9 1 12 7" fill="none" stroke="#2a2c30" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M10 -9q9 1 12 7" fill="none" stroke="#8d939b" stroke-width="4" stroke-dasharray="3 3"/>' +
+      '<ellipse cx="-6" cy="-2" rx="4" ry="2.4" fill="#5b5f66"/><ellipse cx="6" cy="-2" rx="4" ry="2.4" fill="#5b5f66"/>' +
+      '<path d="M-16 -50q-4 14 -3 24l5 1z M16 -50q4 14 3 24l-5 1z" fill="#7a5c3b"/>' +
+      '<path d="M-11 -58H11L16 -4H-16z" fill="#8a6a45"/><path d="M2 -58H11L16 -4H4z" fill="#000" opacity=".14"/>' +
+      '<path d="M-6 -58L0 -43L6 -58" fill="none" stroke="#5e4630" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<rect x="-15" y="-34" width="30" height="3.5" rx="1" fill="#5e4630"/>' +
+      '<ellipse cy="-24" rx="4.5" ry="2.2" fill="#1b1c20"/><circle cx="-1.8" cy="-24" r=".9" fill="#f4ecd8"/><circle cx="1.8" cy="-24" r=".9" fill="#f4ecd8"/>' +
+      '<circle cx="-2.5" cy="-40" r="1" fill="#3b2c1d"/><circle cx="-2.5" cy="-15" r="1" fill="#3b2c1d"/>' +
+      '<circle cx="-5.5" cy="-68" r="2.3" fill="#5b5f66"/><circle cx="5.5" cy="-68" r="2.3" fill="#5b5f66"/>' +
+      '<ellipse cy="-63" rx="7.5" ry="6" fill="#8d939b"/>' +
+      '<path d="M-7.5 -64q3.75 -3 7.5 -1q3.75 -2 7.5 1q-1 3 -4 3q-2 0 -3.5 -1.5q-1.5 1.5 -3.5 1.5q-3 0 -4 -3z" fill="#1b1c20"/>' +
+      '<circle cx="-3" cy="-63.3" r="1.1" fill="#f4ecd8"/><circle cx="3" cy="-63.3" r="1.1" fill="#f4ecd8"/>' +
+      '<ellipse cy="-59.5" rx="3" ry="2" fill="#e8e5de"/><ellipse cy="-60.3" rx="1.1" ry=".8" fill="#121214"/>' +
+      '<rect x="-6.5" y="-78" width="13" height="8" rx="2" fill="#2a2620"/><rect x="-6.5" y="-72.5" width="13" height="2" fill="#6b5034"/>' +
+      '<ellipse cy="-70" rx="11" ry="2.2" fill="#2a2620"/>',
+    // shopping cart full of finds; wheels at y 0
+    cart: '<path d="M-22 -30H22l-5 20H-16z" fill="#1c1e22" opacity=".55"/>' +
+      '<ellipse cx="-8" cy="-31" rx="9" ry="5" fill="#5e7390"/><ellipse cx="6" cy="-32" rx="8" ry="5.5" fill="#d9cfb5"/><ellipse cx="-1" cy="-35" rx="5" ry="3.5" fill="#9c5a4f"/>' +
+      '<path d="M-22 -30H22l-5 20H-16zM-11 -30l2 20M0 -30v20M11 -30l-2 20M-19 -20h38" fill="none" stroke="#9aa0a8" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '<path d="M22 -30l6 -5M-16 -10l-1 7h31l1 -7" fill="none" stroke="#9aa0a8" stroke-width="1.5" stroke-linecap="round"/>' +
+      '<circle cx="-14" cy="-2" r="2.6" fill="#0c0d0f"/><circle cx="12" cy="-2" r="2.6" fill="#0c0d0f"/>',
+    bottle: '<rect x="-2.6" y="-8" width="5.2" height="8" rx="1.6" fill="#d98fb5" opacity=".9"/>' +
+      '<rect x="-1.6" y="-6.5" width="1.2" height="4.5" rx=".6" fill="#fff" opacity=".45"/>' +
+      '<rect x="-.9" y="-10" width="1.8" height="2.2" fill="#e8c9d8"/><rect x="-1.6" y="-12" width="3.2" height="2.2" rx=".6" fill="#e3b341"/>',
+    tote: (c) => '<path d="M-6 16L0 0L6 16" fill="none" stroke="' + c + '" stroke-width="1.6" stroke-linejoin="round"/>' +
+      '<rect x="-10" y="14" width="20" height="22" rx="2" fill="' + c + '"/><rect x="-10" y="14" width="20" height="22" rx="2" fill="#000" opacity=".15"/>' +
+      '<rect x="-10" y="20" width="20" height="3" fill="#fff" opacity=".18"/>',
+    glove: '<path d="M0 0h13v18q0 6 -3 6v4h-2v-4h-2v5h-2v-5h-2v4h-2v-5q-2 -1 -2 -6z" fill="#e3c34a"/>' +
+      '<path d="M0 0h13v4H0z" fill="#b99a2a"/>',
+  };
+  const SC_TOTE = ['#b9a98a', '#7d8f6a', '#9c5a4f', '#5e7390'];
+  const SC_FLAGS = ['#f2a541', '#c4473d', '#a98be0', '#4cc38a'];
+  const scene = { ready: false, slots: [], lang: -1 };
+
+  function scCount(x, y, n) {
+    const txt = '×' + F(n);
+    const w = txt.length * 6.1 + 8;
+    return '<g class="sc-count" transform="translate(' + x + ' ' + y + ')"><rect x="' + (-w / 2) + '" y="-7" width="' + w + '" height="13" rx="3"/>' +
+      '<text y="3" text-anchor="middle">' + txt + '</text></g>';
+  }
+  function scTitle(name, n) {
+    const txt = tr('alley.sceneItem', { name: tr(name), n: F(n) }).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return '<title>' + txt + '</title>';
+  }
+  // one sprite placed at (x, y); `pop` gives it the entrance
+  function scPut(x, y, art, pop) {
+    return '<g transform="translate(' + x + ' ' + y + ')"><g' + (pop ? ' class="sc-pop"' : '') + '>' + art + '</g></g>';
+  }
+  // a crowd of up to `cap` sprites from `pos(i)`; back row (odd) first so the front row overlaps it
+  function scCrowd(n, cap, prev, pos, art) {
+    const m = Math.min(n, cap);
+    let out = '';
+    [1, 0].forEach(row => {
+      for (let i = row; i < m; i += 2) { const p = pos(i); out += scPut(p[0], p[1], art, scene.ready && i >= prev); }
+    });
+    return out;
+  }
+
+  // Slots: layer, signature, and how to draw. `prev` = drawn count at the last build (for the entrance).
+  function sceneSlots() {
+    const lab = (n, cap) => n > cap ? n : 0;
+    return [
+      // ---- wall
+      { layer: 'wall', key: 'flags', sig: s => s.crafted.squad, draw: (s, prev) => {
+        const n = Math.min(s.crafted.squad, 10);
+        if (!n) return '';
+        const P = [46, 158], C = [192, 190], Q = [338, 146];
+        let out = scTitle('recipe.squad.name', s.crafted.squad) + '<path d="M46 158Q192 190 338 146" fill="none" stroke="#6a6c72" stroke-width="1"/>';
+        for (let i = 0; i < n; i++) {
+          const t = (i + 0.5) / 10, u = 1 - t;
+          const x = u * u * P[0] + 2 * u * t * C[0] + t * t * Q[0], y = u * u * P[1] + 2 * u * t * C[1] + t * t * Q[1];
+          out += scPut(Math.round(x), Math.round(y), '<path d="M-5 0h10l-5 10z" fill="' + SC_FLAGS[i % 4] + '" opacity=".85"/>', scene.ready && i >= prev);
+        }
+        return out;
+      }, count: s => Math.min(s.crafted.squad, 10) },
+      { layer: 'wall', key: 'map', sig: s => Math.min(L('map'), 6), draw: (s, prev) => {
+        const n = Math.min(L('map'), 6);
+        if (!n) return '';
+        let pins = '';
+        [[10, 12], [30, 22], [20, 28], [38, 10], [8, 26], [26, 6]].slice(0, n).forEach((p, i) => {
+          pins += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="1.8" fill="' + (i % 2 ? '#f2a541' : '#c4473d') + '"' + (scene.ready && i >= prev ? ' class="sc-pop"' : '') + '/>';
+        });
+        return scTitle('research.map.name', L('map')) + '<g transform="translate(48 196) rotate(-3)"' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+          '<rect width="46" height="34" rx="1" fill="#d9cfb5"/><path d="M0 12h46M15 0v34M31 0v34M0 25h46" stroke="#b3a88f" stroke-width="1.2"/>' +
+          '<path d="M0 30q14 -8 22 -2t24 -10" fill="none" stroke="#7f98a8" stroke-width="2"/>' +
+          '<path d="M6 8q10 4 14 12t16 2" fill="none" stroke="#c4473d" stroke-width="1.2" stroke-dasharray="2 2"/>' + pins +
+          '<rect x="-4" y="-3" width="12" height="5" fill="#8f949b" opacity=".85" transform="rotate(-20)"/>' +
+          '<rect x="38" y="-6" width="12" height="5" fill="#8f949b" opacity=".85" transform="rotate(18 44 -4)"/></g>';
+      }, count: s => Math.min(L('map'), 6) },
+      { layer: 'wall', key: 'flyers', sig: s => Math.min(L('flyers'), 5), draw: (s, prev) => {
+        const n = Math.min(L('flyers'), 5);
+        if (!n) return '';
+        const at = [[292, 196, -6], [314, 204, 5], [298, 226, 3], [322, 232, -4], [288, 250, 7]];
+        let out = scTitle('research.flyers.name', L('flyers'));
+        for (let i = 0; i < n; i++) {
+          const a = at[i];
+          out += '<g transform="translate(' + a[0] + ' ' + a[1] + ') rotate(' + a[2] + ')"><g' + (scene.ready && i >= prev ? ' class="sc-pop"' : '') + '>' +
+            '<rect width="17" height="22" fill="#e8e5de"/><path d="M3 7q5.5 -3 11 0q-1.5 2.5 -3.5 2q-2 -.5 -2 -1.4q0 .9 -2 1.4q-2 .5 -3.5 -2z" fill="#1b1c20"/>' +
+            '<path d="M3 13h11M3 16h11M3 19h7" stroke="#9aa0a8" stroke-width="1"/><circle cx="8.5" cy="1.5" r="1.3" fill="#c4473d"/></g></g>';
+        }
+        return out;
+      }, count: s => Math.min(L('flyers'), 5) },
+      { layer: 'wall', key: 'gang', sig: s => Math.min(s.crafted.gang, 10), draw: (s, prev) => {
+        const n = Math.min(s.crafted.gang, 10);
+        if (!n) return '';
+        let tally = '';
+        for (let i = 0; i < n; i++) {
+          const g = Math.floor(i / 5), k = i % 5, x0 = 166 + g * 30;
+          const d = k < 4 ? 'M' + (x0 + k * 5) + ' 236v12' : 'M' + (x0 - 3) + ' 246l22 -8';
+          tally += '<path d="' + d + '"' + (scene.ready && i >= prev ? ' class="sc-pop"' : '') + '/>';
+        }
+        return scTitle('recipe.gang.name', s.crafted.gang) + '<g' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+          '<path d="M156 212q17 -14 34 -4q17 -10 34 4q-6 12 -18 10q-10 -2 -16 -8q-6 6 -16 8q-12 2 -18 -10z" fill="none" stroke="#a98be0" stroke-width="3" stroke-linejoin="round" opacity=".8"/>' +
+          '<path d="M166 220v7M214 220v5M190 214v4" stroke="#a98be0" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>' +
+          '<circle cx="174" cy="211" r="2.5" fill="#a98be0" opacity=".8"/><circle cx="206" cy="211" r="2.5" fill="#a98be0" opacity=".8"/></g>' +
+          '<g stroke="#e8e5de" stroke-width="2" stroke-linecap="round" opacity=".7">' + tally + '</g>';
+      }, count: s => Math.min(s.crafted.gang, 10) },
+      { layer: 'wall', key: 'whistle', sig: s => L('whistle') > 0 ? 1 : 0, draw: (s, prev) => !L('whistle') ? '' :
+        scTitle('research.whistle.name', L('whistle')) + '<g' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+        '<path d="M45 132q4 12 -1 26" fill="none" stroke="#c4473d" stroke-width="1"/>' +
+        '<rect x="38" y="157" width="13" height="6" rx="3" fill="#c9ccd1"/><circle cx="41" cy="160" r="1.4" fill="#3a3d42"/></g>',
+        count: s => L('whistle') > 0 ? 1 : 0 },
+      // ---- behind the dumpster
+      { layer: 'back', key: 'truck', sig: s => Math.min(s.crafted.truck, 1) + '|' + lab(s.crafted.truck, 1), draw: (s, prev) => {
+        const n = s.crafted.truck;
+        if (!n) return '';
+        return scTitle('recipe.truck.name', n) + '<g' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+          '<rect x="70" y="350" width="70" height="98" rx="3" fill="#a9a395"/><path d="M84 360v80M98 360v80" stroke="#8d887b" stroke-width="2"/>' +
+          '<path d="M40 448V392q0 -12 12 -14h32v70z" fill="#d8d2c4"/><path d="M45 386h33v24H45z" fill="#2a3a44"/>' +
+          '<path d="M48 388l10 0l-8 18h-2z" fill="#fff" opacity=".12"/>' +
+          '<rect x="40" y="418" width="44" height="5" fill="#f2a541"/><rect x="40" y="428" width="6" height="6" rx="1" fill="#ffe2a8"/>' +
+          '<rect x="37" y="440" width="47" height="6" rx="1.5" fill="#4a4f56"/>' +
+          '<circle cx="64" cy="452" r="11" fill="#0c0d0f"/><circle cx="64" cy="452" r="4" fill="#3a3d42"/></g>' +
+          (n > 1 ? scCount(62, 368, n) : '');
+      }, count: s => Math.min(s.crafted.truck, 1) },
+      // ---- on the dumpster (move with it when clicked)
+      { layer: 'lid', key: 'perfume', sig: s => Math.min(s.crafted.perfume, SC_CAP.perfume) + '|' + lab(s.crafted.perfume, SC_CAP.perfume), draw: (s, prev) => {
+        const n = s.crafted.perfume;
+        if (!n) return '';
+        let out = scTitle('recipe.perfume.name', n);
+        for (let i = 0; i < Math.min(n, SC_CAP.perfume); i++) out += scPut(110 + i * 7, 266, SC_ART.bottle, scene.ready && i >= prev);
+        return out + (n > SC_CAP.perfume ? scCount(124, 246, n) : '');
+      }, count: s => Math.min(s.crafted.perfume, SC_CAP.perfume) },
+      { layer: 'lid', key: 'megaphone', sig: s => L('megaphone') > 0 ? 1 : 0, draw: (s, prev) => !L('megaphone') ? '' :
+        scTitle('research.megaphone.name', L('megaphone')) + '<g' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+        '<path d="M248 259l22 -7v14z" fill="#e8e5de"/><path d="M248 259l22 -7v4z" fill="#fff" opacity=".35"/>' +
+        '<rect x="269" y="251" width="4" height="16" rx="1.5" fill="#c4473d"/><rect x="243" y="257" width="6" height="5" rx="1" fill="#3a3d42"/>' +
+        '<path d="M252 262v5h4" fill="none" stroke="#3a3d42" stroke-width="2" stroke-linecap="round"/></g>',
+        count: s => L('megaphone') > 0 ? 1 : 0 },
+      { layer: 'bin', key: 'gold', sig: s => Math.min(s.monument, MONUMENT.costs.length), draw: (s) => {
+        const st = Math.min(s.monument, MONUMENT.costs.length);
+        if (!st) return '';
+        const f = st / MONUMENT.costs.length;
+        return scTitle('monument.name', st) +
+          '<polygon points="90,330 290,330 279,452 101,452" fill="#e3b341" opacity="' + (0.06 + 0.34 * f).toFixed(3) + '"/>' +
+          '<rect x="82" y="324" width="216" height="13" rx="3" fill="#e3b341" opacity="' + (0.2 + 0.6 * f).toFixed(3) + '"/>' +
+          (st >= 5 ? '<rect x="158" y="370" width="64" height="26" rx="3" fill="none" stroke="#e3b341" stroke-width="1.5" opacity=".8"/>' : '');
+      }, count: s => s.monument },
+      { layer: 'bin', key: 'bags', sig: s => Math.min(L('bags'), 4), draw: (s, prev) => {
+        const n = Math.min(L('bags'), 4);
+        if (!n) return '';
+        const at = [[106, 352], [273, 352], [101, 358], [278, 358]];
+        let out = scTitle('research.bags.name', L('bags'));
+        // later bags hang behind the first ones, so draw them first
+        for (let i = n - 1; i >= 0; i--) out += scPut(at[i][0], at[i][1], SC_ART.tote(SC_TOTE[i]), scene.ready && i >= prev);
+        return out;
+      }, count: s => Math.min(L('bags'), 4) },
+      { layer: 'bin', key: 'gloves', sig: s => L('gloves') > 0 ? 1 : 0, draw: (s, prev) => !L('gloves') ? '' :
+        scTitle('research.gloves.name', L('gloves')) + scPut(0, 0, scPut(236, 323, SC_ART.glove, false) + scPut(250, 325, SC_ART.glove, false), scene.ready && !prev),
+        count: s => L('gloves') > 0 ? 1 : 0 },
+      // ---- the box: skunks nap on it between patrols
+      { layer: 'back', key: 'skunkNap', sig: s => Math.min(s.creatures.skunk, SC_CAP.skunk) + '|' + lab(s.creatures.skunk, SC_CAP.skunk), draw: (s, prev) => {
+        const n = s.creatures.skunk;
+        if (!n) return '';
+        return scTitle('creature.skunk.name', n) +
+          scCrowd(n, SC_CAP.skunk, prev, i => [296 + i * 11, 393 - i * 1.1 - (i % 2) * 3], SC_ART.skunkNap) +
+          (n > SC_CAP.skunk ? scCount(318, 368, n) : '');
+      }, count: s => Math.min(s.creatures.skunk, SC_CAP.skunk), id: 'scSkunkNap' },
+      { layer: 'back', key: 'cart', sig: s => Math.min(s.crafted.cart, 1) + '|' + lab(s.crafted.cart, 1), draw: (s, prev) => {
+        const n = s.crafted.cart;
+        if (!n) return '';
+        return scTitle('recipe.cart.name', n) + scPut(318, 474, SC_ART.cart, scene.ready && !prev) + (n > 1 ? scCount(318, 428, n) : '');
+      }, count: s => Math.min(s.crafted.cart, 1) },
+      // ---- the crew, in front of the dumpster
+      { layer: 'front', key: 'flashlight', sig: s => Math.min(L('flashlight'), 5), draw: (s, prev) => {
+        const n = Math.min(L('flashlight'), 5);
+        if (!n) return '';
+        return scTitle('research.flashlight.name', L('flashlight')) + '<g' + (scene.ready && !prev ? ' class="sc-pop"' : '') + '>' +
+          '<polygon points="218,476 223,480 206,386 158,410" fill="url(#scBeam)" opacity="' + (0.3 + 0.1 * n).toFixed(2) + '"/>' +
+          '<g transform="translate(232 489) rotate(-140)"><rect y="-3" width="14" height="6" rx="1.5" fill="#3a3d42"/>' +
+          '<rect x="12" y="-4.5" width="5" height="9" rx="1" fill="#5b5f66"/><rect x="16.5" y="-3.5" width="1.2" height="7" fill="#ffe2a8"/></g></g>';
+      }, count: s => Math.min(L('flashlight'), 5) },
+      { layer: 'front', key: 'coat', sig: s => Math.min(s.crafted.coat, 1) + '|' + lab(s.crafted.coat, 1), draw: (s, prev) => {
+        const n = s.crafted.coat;
+        if (!n) return '';
+        return scTitle('recipe.coat.name', n) + scPut(58, 508, SC_ART.coat, scene.ready && !prev) + (n > 1 ? scCount(82, 444, n) : '');
+      }, count: s => Math.min(s.crafted.coat, 1) },
+      { layer: 'front', key: 'raccoon', sig: s => Math.min(s.creatures.raccoon - 1, SC_CAP.raccoon) + '|' + lab(s.creatures.raccoon - 1, SC_CAP.raccoon), draw: (s, prev) => {
+        const n = s.creatures.raccoon - 1;   // the first one is the boss, already in the dumpster
+        if (n < 1) return '';
+        return scTitle('creature.raccoon.name', s.creatures.raccoon) +
+          scCrowd(n, SC_CAP.raccoon, prev, i => [88 + i * 12.5, 508 - (i % 2) * 7], SC_ART.raccoon) +
+          (n > SC_CAP.raccoon ? scCount(119, 470, s.creatures.raccoon) : '');
+      }, count: s => Math.max(0, Math.min(s.creatures.raccoon - 1, SC_CAP.raccoon)) },
+      { layer: 'front', key: 'opossum', sig: s => Math.min(s.creatures.opossum, SC_CAP.opossum) + '|' + lab(s.creatures.opossum, SC_CAP.opossum) + '|' + (s.crafted.squad > 0), draw: (s, prev) => {
+        const n = s.creatures.opossum;
+        if (!n) return '';
+        return scTitle('creature.opossum.name', n) +
+          scCrowd(n, SC_CAP.opossum, prev, i => [178 + i * 14, 508 - (i % 2) * 6], SC_ART.opossum(s.crafted.squad > 0)) +
+          (n > SC_CAP.opossum ? scCount(214, 476, n) : '');
+      }, count: s => Math.min(s.creatures.opossum, SC_CAP.opossum) },
+      { layer: 'front', key: 'skunkPatrol', sig: s => Math.min(s.creatures.skunk, SC_CAP.skunk) + '|' + lab(s.creatures.skunk, SC_CAP.skunk), draw: (s, prev) => {
+        const n = s.creatures.skunk;
+        if (!n) return '';
+        return scTitle('creature.skunk.name', n) +
+          scCrowd(n, SC_CAP.skunk, prev, i => [272 + i * 14, 508 - (i % 2) * 6], SC_ART.skunkUp) +
+          (n > SC_CAP.skunk ? scCount(300, 472, n) : '');
+      }, count: s => Math.min(s.creatures.skunk, SC_CAP.skunk), id: 'scSkunkPatrol' },
+    ];
+  }
+
+  function buildScene() {
+    const svg = document.querySelector('#dumpster .scene-art');
+    if (!svg) return false;
+    const NS = 'http://www.w3.org/2000/svg';
+    const g = (id) => { const n = document.createElementNS(NS, 'g'); if (id) n.id = id; return n; };
+    const defs = svg.querySelector('defs');
+    if (defs) defs.insertAdjacentHTML('beforeend', '<linearGradient id="scBeam" x1="1" y1="1" x2="0" y2="0">' +
+      '<stop offset="0" stop-color="#ffe2a8" stop-opacity=".22"/><stop offset="1" stop-color="#ffe2a8" stop-opacity="0"/></linearGradient>');
+    const light = svg.querySelector('.scene-light'), bin = svg.querySelector('#bin'), lid = svg.querySelector('#lid');
+    const paws = svg.querySelector('#paws'), vignette = svg.lastElementChild;
+    const layers = { wall: g('scWall'), back: g('scBack'), lid: g('scLid'), bin: g('scBin'), front: g('scFront') };
+    svg.insertBefore(layers.wall, light);
+    svg.insertBefore(layers.back, bin);
+    lid.appendChild(layers.lid);
+    bin.insertBefore(layers.bin, paws);
+    svg.insertBefore(layers.front, vignette);
+    scene.slots = sceneSlots().map(def => {
+      const node = g(def.id || null);
+      layers[def.layer].appendChild(node);
+      return Object.assign({ node, sigNow: null, prev: 0 }, def);
+    });
+    // a text version of the scene for screen readers (the SVG itself is decorative)
+    const desc = document.createElement('span');
+    desc.id = 'sceneDesc'; desc.className = 'sr-only';
+    $('dumpster').parentNode.appendChild(desc);
+    $('dumpster').setAttribute('aria-describedby', 'clickInfo sceneDesc');
+    return true;
+  }
+
+  function renderScene() {
+    if (!scene.slots.length && !buildScene()) return;
+    const s = state;
+    const langChanged = scene.lang !== langVer;
+    scene.lang = langVer;
+    let changed = langChanged;
+    scene.slots.forEach(sl => {
+      const sig = String(sl.sig(s));
+      if (sig === sl.sigNow && !langChanged) return;
+      sl.sigNow = sig;
+      sl.node.innerHTML = sl.draw(s, sl.prev);
+      sl.prev = sl.count(s);
+      changed = true;
+    });
+    scene.ready = true;
+    if (changed) {
+      const parts = [];
+      CREATURES.forEach(c => { if (s.creatures[c.id] > 0) parts.push(tr('alley.sceneItem', { name: tr('creature.' + c.id + '.name'), n: F(s.creatures[c.id]) })); });
+      RECIPES.forEach(r => { if (s.crafted[r.id] > 0) parts.push(tr('alley.sceneItem', { name: tr('recipe.' + r.id + '.name'), n: F(s.crafted[r.id]) })); });
+      setText($('sceneDesc'), parts.length ? tr('alley.sceneDesc', { list: parts.join(', ') }) : '');
+    }
+  }
+
   // ---------------------------------------------------------------- tabs
   function tabUnlocked(id) {
     if (id === 'gang' || id === 'achievements' || id === 'options') return true;
@@ -2005,6 +2318,7 @@
     renderTop();
     renderGoal();
     renderAlley();
+    renderScene();
     renderEvents();
     renderTabs();
     renderPane(false);

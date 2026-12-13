@@ -670,3 +670,19 @@ button { font: inherit; color: inherit; }
   #floaters .floater.manual { animation: fadeOut 700ms linear forwards !important; transform: translate(-50%, 0); }
   #floaters .floater.auto { display: none; }
 }
+
+/* ---------------------------------------------------------------- alley scene: what the gang owns (game.js renderScene) */
+#scSkunkPatrol { display: none; }
+#dumpster.skunked #scSkunkPatrol { display: inline; }
+#dumpster.skunked #scSkunkNap { display: none; }
+.sc-count rect { fill: #0b0d0f; fill-opacity: .72; }
+.sc-count text { font: 500 10px var(--font-mono); fill: #e8eaed; }
+.sc-pop { transform-box: fill-box; transform-origin: 50% 100%; animation: scPop var(--t-enter) var(--ease) both; }
+@keyframes scPop { from { opacity: 0; transform: translateY(8px) scale(.9); } }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sc-pop { animation: none !important; }
+}
