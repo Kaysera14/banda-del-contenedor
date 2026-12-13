@@ -1,5 +1,5 @@
-// ===================== i18n.js — Spanish (default) + English =====================
-// Flat dot-namespaced keys (ARCHITECTURE.md §6). t(key, params): currentLang → es → key itself;
+// ===================== i18n.js — English (default) + Spanish =====================
+// Flat dot-namespaced keys (ARCHITECTURE.md §6). t(key, params): currentLang → en → key itself;
 // "{name}" placeholders are replaced with params[name] (left as-is if the param is missing).
 //
 // Placeholder meaning in entity descriptions (what game.js should pass):
@@ -12,7 +12,7 @@
 //   monument.desc {x} trash multiplier per stage · monument.stage {stage}
 //   event.*.desc: no params (fixed numbers); amounts are shown with events.gained / events.lost {n}
 //   challenge.*.desc {goal} · ach.*.desc {n} (the threshold) · effect.* {x}
-const LANGS = { es: 'Español', en: 'English' };
+const LANGS = { en: 'English', es: 'Español' };
 
 const I18N = {
   // =====================================================================================
@@ -922,17 +922,17 @@ const I18N = {
   },
 };
 
-let currentLang = 'es';
+let currentLang = 'en';
 
-function setLang(l) { currentLang = I18N[l] ? l : 'es'; return currentLang; }
+function setLang(l) { currentLang = I18N[l] ? l : 'en'; return currentLang; }
 
 function getLang() { return currentLang; }
 
-// Lookup currentLang → es → key itself; replace {name} placeholders with params[name].
+// Lookup currentLang → en → key itself; replace {name} placeholders with params[name].
 function t(key, params) {
-  const dict = I18N[currentLang] || I18N.es;
+  const dict = I18N[currentLang] || I18N.en;
   let s = Object.prototype.hasOwnProperty.call(dict, key) ? dict[key]
-        : Object.prototype.hasOwnProperty.call(I18N.es, key) ? I18N.es[key]
+        : Object.prototype.hasOwnProperty.call(I18N.en, key) ? I18N.en[key]
         : String(key);
   if (params && typeof s === 'string' && s.indexOf('{') !== -1) {
     s = s.replace(/\{(\w+)\}/g, (m, name) =>

@@ -662,7 +662,7 @@ fmtTime(sec): h:mm:ss or m:ss (as the reference project)
 
 ## 5. game.js responsibilities
 
-- **Boot:** load settings (`CONFIG.SETTINGS_KEY`: `{lang, theme, musicVolume:0..100, sfxVolume:0..100, notation:'suffix'|'sci', buyAmount: 1|10|'max'}`; defaults `{lang: browser es→'es' else 'en', theme:'noche', musicVolume:30, sfxVolume:50, notation:'suffix', buyAmount:1}`); load save via `Engine.deserialize`; `Engine.offlineProgress(s, (Date.now() − s.lastSave)/1000)` → "welcome back" card; apply theme (`document.documentElement.dataset.theme`), language, volumes.
+- **Boot:** load settings (`CONFIG.SETTINGS_KEY`: `{lang, theme, musicVolume:0..100, sfxVolume:0..100, notation:'suffix'|'sci', buyAmount: 1|10|'max'}`; defaults `{lang: 'en' (always; the player can switch to es in Options), theme:'noche', musicVolume:30, sfxVolume:50, notation:'suffix', buyAmount:1}`); load save via `Engine.deserialize`; `Engine.offlineProgress(s, (Date.now() − s.lastSave)/1000)` → "welcome back" card; apply theme (`document.documentElement.dataset.theme`), language, volumes.
 - **Loop:** `setInterval` at `CONFIG.TICK_HZ`; `dt = min(1, realElapsed)`; `Engine.tick(state, dt, Math.random)`; handle notices (cards, toasts, sfx); render at most every 100 ms; heavy panels (lists) re-render only when their tab is visible or a dirty flag is set.
 - **Input:** dumpster click (`pointerdown`, also Space/Enter when focused) → `Engine.click` + floating number + `Music.sfx('click')`; hire/craft/research/shop buttons; skunk button; event card claim (`Engine.claimEvent`); challenge start (confirm dialog showing pending tangerines) / abandon; Feast/Harvest (confirm dialog listing what resets); automation toggles write `state.auto.*`; keyboard: `1–9` switch tabs.
 - **Save:** autosave every `CONFIG.AUTOSAVE_SECONDS`, on `visibilitychange` hidden, on `beforeunload`, after prestige. Export = base64 of serialize; import validates via deserialize. Hard reset = double confirm, `localStorage.removeItem`, reload.
@@ -675,15 +675,15 @@ fmtTime(sec): h:mm:ss or m:ss (as the reference project)
 ## 6. i18n.js
 
 ```js
-const LANGS = { es: 'Español', en: 'English' };
+const LANGS = { en: 'English', es: 'Español' };
 const I18N = { es: { 'ui.title': 'La Banda del Contenedor', ... }, en: { ... } };
-let currentLang = 'es';
-function setLang(l) { currentLang = I18N[l] ? l : 'es'; }
-function t(key, params) // lookup currentLang → es → key itself; replace {name} placeholders with params[name]
+let currentLang = 'en';
+function setLang(l) { currentLang = I18N[l] ? l : 'en'; }
+function t(key, params) // lookup currentLang → en → key itself; replace {name} placeholders with params[name]
 ```
 Globals in browser; also `if (typeof module !== 'undefined') module.exports = { I18N, LANGS, t, setLang }`.
 
-**Key scheme:** flat strings, dot-namespaced `<area>.<id>.<field>`. Fields: `name`, `desc` (effect text with placeholders), `flavor` (optional one-line joke). Placeholders use `{n}`, `{x}`, `{s}` (seconds), `{name}`, `{cost}`, `{gain}`, `{next}`, `{stage}`, `{time}`. es is complete; en is complete; missing keys fall back to es.
+**Key scheme:** flat strings, dot-namespaced `<area>.<id>.<field>`. Fields: `name`, `desc` (effect text with placeholders), `flavor` (optional one-line joke). Placeholders use `{n}`, `{x}`, `{s}` (seconds), `{name}`, `{cost}`, `{gain}`, `{next}`, `{stage}`, `{time}`. en is the default language; es and en are both complete; missing keys fall back to en.
 
 ### 6.1 Entity keys (generate for every id listed)
 

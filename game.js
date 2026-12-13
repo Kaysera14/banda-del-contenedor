@@ -140,8 +140,8 @@
 
   // ---------------------------------------------------------------- settings
   function defaultSettings() {
-    const nav = (navigator.language || '').toLowerCase();
-    return { lang: nav.startsWith('es') ? 'es' : 'en', theme: 'noche', musicVolume: 30, sfxVolume: 50, notation: 'suffix', buyAmount: 1 };
+    // English is always the default; players can switch to Spanish in Options.
+    return { lang: 'en', theme: 'noche', musicVolume: 30, sfxVolume: 50, notation: 'suffix', buyAmount: 1 };
   }
   function loadSettings() {
     const d = defaultSettings();
@@ -1278,7 +1278,7 @@
         root.appendChild(h('h2', null, tr('options.title')));
         const form = h('div', 'options');
         // language
-        const langs = (typeof LANGS !== 'undefined' && LANGS) ? LANGS : { es: 'Español', en: 'English' };
+        const langs = (typeof LANGS !== 'undefined' && LANGS) ? LANGS : { en: 'English', es: 'Español' };
         form.appendChild(optRow(tr('options.language'), selectEl(Object.keys(langs).map(k => [k, langs[k]]), settings.lang, v => {
           settings.lang = v; saveSettings(); applyLang(); sfx('toggle'); renderNow();
         })));

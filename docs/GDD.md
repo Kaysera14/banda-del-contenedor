@@ -2,7 +2,7 @@
 
 English title: **The Dumpster Gang**. Version: MVP 1.0. Owner of all balance numbers: `data.js` → `CONFIG` and the tables (see ARCHITECTURE.md §3). Where this document and ARCHITECTURE.md show the same number, they must match; if they ever differ, **ARCHITECTURE.md wins** and this document is fixed.
 
-Identifiers (`trash`, `raccoon`, `coat`…) are the code ids. Player-facing names are Spanish (default) / English and live in `i18n.js`.
+Identifiers (`trash`, `raccoon`, `coat`…) are the code ids. Player-facing names are English (default) / Spanish and live in `i18n.js`.
 
 ---
 
