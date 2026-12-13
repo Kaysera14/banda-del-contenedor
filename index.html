@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header id="topbar">
@@ -21,10 +21,14 @@
 
   <div id="goalbar">
     <span class="goal-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg></span>
-    <span id="goalLabel" class="goal-label"></span>
+    <div class="goal-text">
+      <span id="goalLabel" class="goal-label"></span>
+      <span id="goalWhy" class="goal-why"></span>
+    </div>
     <div class="bar goal-track"><div id="goalFill" class="fill"></div></div>
     <span id="goalNums" class="goal-nums"></span>
     <span id="goalEta" class="goal-eta"></span>
+    <button id="goalHelp" type="button" class="goal-help" data-i18n-aria="goal.helpLabel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
   </div>
 
   <main id="layout">
@@ -187,10 +191,18 @@
         </div>
       </div>
       <div class="alley-controls">
-        <button id="skunkBtn" type="button" class="skunk-btn">
+        <div id="intern" class="intern" hidden>
+          <div class="intern-text">
+            <span id="internName" class="intern-name"></span>
+            <span id="internMakes" class="intern-makes"></span>
+          </div>
+          <span id="internRate" class="intern-rate"></span>
+        </div>
+        <button id="skunkBtn" type="button" class="skunk-btn" aria-describedby="skunkHelp">
           <span class="skunk-label"></span>
           <span class="bar small"><span class="fill"></span></span>
         </button>
+        <p id="skunkHelp" class="skunk-help" hidden></p>
         <div id="effectsWrap">
           <h3 class="mini-title" data-i18n="alley.effects"></h3>
           <div id="effects"></div>
@@ -212,10 +224,10 @@
 
   <div id="modalRoot"></div>
 
-  <script src="data.js?v=7"></script>
-  <script src="engine.js?v=7"></script>
-  <script src="i18n.js?v=7"></script>
-  <script src="music.js?v=7"></script>
-  <script src="game.js?v=7"></script>
+  <script src="data.js?v=8"></script>
+  <script src="engine.js?v=8"></script>
+  <script src="i18n.js?v=8"></script>
+  <script src="music.js?v=8"></script>
+  <script src="game.js?v=8"></script>
 </body>
 </html>

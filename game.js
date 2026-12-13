@@ -42,6 +42,7 @@
     refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     cat: '<path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/>',
     rain: '<path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M16 14v6"/><path d="M8 14v6"/><path d="M12 16v6"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
     utensils: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
   };
   // Flat creature portraits (32×32), one style: plain shapes, three or four flat tones each.
@@ -141,12 +142,15 @@
   // ---------------------------------------------------------------- settings
   function defaultSettings() {
     // English is always the default; players can switch to Spanish in Options.
-    return { lang: 'en', theme: 'noche', musicVolume: 30, sfxVolume: 50, notation: 'suffix', buyAmount: 1 };
+    return { lang: 'en', theme: 'noche', musicVolume: 30, sfxVolume: 50, notation: 'suffix', buyAmount: 1, sortBy: 'cost', achSeen: null };
   }
   function loadSettings() {
     const d = defaultSettings();
     let s = null;
-    try { s = JSON.parse(localStorage.getItem(CONFIG.SETTINGS_KEY)); } catch (e) { s = null; }
+    let raw = null;
+    try { raw = localStorage.getItem(CONFIG.SETTINGS_KEY); } catch (e) { raw = null; }
+    hadSettings = raw != null;
+    try { s = JSON.parse(raw); } catch (e) { s = null; }
     if (!s || typeof s !== 'object') return d;
     const out = Object.assign({}, d);
     if (s.lang === 'es' || s.lang === 'en') out.lang = s.lang;
@@ -155,6 +159,8 @@
     if (Number.isFinite(s.sfxVolume)) out.sfxVolume = Math.max(0, Math.min(100, s.sfxVolume));
     if (s.notation === 'sci' || s.notation === 'suffix') out.notation = s.notation;
     if (s.buyAmount === 1 || s.buyAmount === 10 || s.buyAmount === 'max') out.buyAmount = s.buyAmount;
+    if (s.sortBy === 'cost' || s.sortBy === 'name') out.sortBy = s.sortBy;
+    if (Array.isArray(s.achSeen)) out.achSeen = s.achSeen.filter(x => typeof x === 'string');
     return out;
   }
   function saveSettings() { try { localStorage.setItem(CONFIG.SETTINGS_KEY, JSON.stringify(settings)); } catch (e) { /* storage full/blocked */ } }
@@ -174,6 +180,8 @@
   }
 
   // ---------------------------------------------------------------- state
+  let hadSettings = false;     // settings existed in storage at boot (first-run dialog otherwise)
+  let hadSave = false;
   let settings = loadSettings();
   let state = null;
   let langVer = 0;
@@ -207,6 +215,7 @@
   function loadGame() {
     let raw = null;
     try { raw = localStorage.getItem(CONFIG.SAVE_KEY); } catch (e) { raw = null; }
+    hadSave = raw != null;
     state = raw ? Engine.deserialize(raw) : Engine.newState();
     if (raw && state.lastSave > 0) applyOffline((Date.now() - state.lastSave) / 1000);
   }
@@ -273,6 +282,11 @@
         case 'challengeDone':
           toast(tr('notice.challengeDone', { name: tr('challenge.' + nt.id + '.name') }), 'good', 'flag');
           sfx('challengeDone'); structVer++;
+          // completing a challenge ends the run with an automatic Feast
+          if (nt.data && nt.data.gain != null) {
+            if (nt.data.gain > 0) toast(tr('notice.challengeFeast', { gain: F(nt.data.gain) }), 'tangerine', 'citrus');
+            afterPrestige();
+          }
           break;
         case 'achievement': {
           const a = ACHIEVEMENTS.find(x => x.id === nt.id);
@@ -433,6 +447,14 @@
     const box = h('div', 'modal ' + (opts.cls || ''));
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
+    if (opts.build) {
+      // custom dialog: draws its own title and buttons (and can redraw itself, e.g. on a language change)
+      opts.build(box, () => nextModal());
+      root.appendChild(box);
+      const f = box.querySelector('.primary') || box.querySelector('button');
+      if (f) f.focus();
+      return;
+    }
     const ttl = h('h2', 'modal-title');
     if (opts.icon) ttl.appendChild(icon(opts.icon));
     ttl.appendChild(document.createTextNode(opts.title));
@@ -452,6 +474,49 @@
     const first = row.querySelector('.primary') || row.querySelector('button');
     if (first) first.focus();
   }
+  // First start (no save and no settings): language and number notation, with live examples.
+  function showFirstRun() {
+    saveSettings();   // stored right away, so the dialog never comes back even if it is dismissed
+    const SAMPLES = [1234567, 4.56e15];
+    showModal({ cls: 'first-run', build(box, close) {
+      const draw = () => {
+        box.innerHTML = '';
+        const ttl = h('h2', 'modal-title');
+        ttl.appendChild(document.createTextNode(tr('firstRun.title')));
+        box.appendChild(ttl);
+        box.appendChild(h('p', null, tr('firstRun.intro')));
+        const langs = (typeof LANGS !== 'undefined' && LANGS) ? LANGS : { en: 'English', es: 'Español' };
+        box.appendChild(h('h3', 'fr-label', tr('firstRun.language')));
+        const lrow = h('div', 'fr-choices');
+        Object.keys(langs).forEach(k => {
+          const b = btn('fr-choice' + (settings.lang === k ? ' on' : ''), '', () => {
+            if (settings.lang === k) return;
+            settings.lang = k; saveSettings(); applyLang(); sfx('toggle'); draw(); renderNow();
+          });
+          b.setAttribute('aria-pressed', settings.lang === k ? 'true' : 'false');
+          b.appendChild(h('span', 'fr-name', langs[k]));
+          lrow.appendChild(b);
+        });
+        box.appendChild(lrow);
+        box.appendChild(h('h3', 'fr-label', tr('firstRun.notation')));
+        const nrow = h('div', 'fr-choices');
+        [['suffix', 'firstRun.suffix'], ['sci', 'firstRun.sci']].forEach(([k, key]) => {
+          const b = btn('fr-choice' + (settings.notation === k ? ' on' : ''), '', () => {
+            settings.notation = k; saveSettings(); structVer++; sfx('toggle'); draw(); renderNow();
+          });
+          b.setAttribute('aria-pressed', settings.notation === k ? 'true' : 'false');
+          b.appendChild(h('span', 'fr-name', tr(key)));
+          b.appendChild(h('span', 'fr-example', SAMPLES.map(n => dec(Engine.fmt(n, k))).join(' · ')));
+          nrow.appendChild(b);
+        });
+        box.appendChild(nrow);
+        const row = h('div', 'modal-buttons');
+        row.appendChild(btn('btn primary', tr('firstRun.start'), close));
+        box.appendChild(row);
+      };
+      draw();
+    } });
+  }
   function confirmModal(title, body, onYes, danger) {
     showModal({ title, body, buttons: [
       { label: tr('ui.cancel') },
@@ -468,26 +533,53 @@
     const dump = $('dumpster');
     dump.classList.remove('bump'); void dump.offsetWidth; dump.classList.add('bump');
     clothesAcc += (r && r.clothes) || 0;
-    if (!reducedMotion) {
-      const rect = $('alley').getBoundingClientRect();
-      let x = clientX, y = clientY;
-      if (x == null) { const d = dump.getBoundingClientRect(); x = d.left + d.width / 2; y = d.top + d.height / 3; }
-      spawnFloater(x - rect.left, y - rect.top, '+' + F((r && r.trash) || 0), '');
-      if (clothesAcc >= 1) {
-        spawnFloater(x - rect.left + 30, y - rect.top + 10, '+' + Math.floor(clothesAcc), 'clothes', 'shirt');
-      }
+    // Manual clicks always get a number. Reduced motion: the number fades in place instead of rising.
+    const rect = $('alley').getBoundingClientRect();
+    let x = clientX, y = clientY;
+    if (x == null) { const d = dump.getBoundingClientRect(); x = d.left + d.width / 2; y = d.top + d.height / 3; }
+    spawnFloater(x - rect.left, y - rect.top, '+' + F((r && r.trash) || 0), 'manual');
+    if (clothesAcc >= 1) {
+      spawnFloater(x - rect.left + 30, y - rect.top + 10, '+' + Math.floor(clothesAcc), 'manual clothes', 'shirt');
+      clothesAcc -= Math.floor(clothesAcc);
     }
-    if (clothesAcc >= 1) clothesAcc -= Math.floor(clothesAcc);
   }
+  // Floaters are capped so fast clicking never floods the DOM. When the cap is hit the OLDEST
+  // floater is recycled, so a new manual click is never dropped (the old cap silently skipped new
+  // ones, and the intern's auto-click numbers could fill it up). Auto-click numbers have their own,
+  // much smaller budget and never push out manual ones.
+  const FLOAT_CAP = 24;
   function spawnFloater(x, y, text, cls, ico) {
-    if (floaterCount > 25) return;
+    const box = $('floaters');
+    const auto = /\bauto\b/.test(cls);
+    if (auto) {
+      if (reducedMotion || box.querySelectorAll('.floater.auto').length >= 2) return;
+    } else {
+      const manual = box.querySelectorAll('.floater.manual');
+      if (manual.length >= FLOAT_CAP) manual[0].remove();
+    }
     const n = h('span', 'floater ' + cls, text);
     if (ico) n.appendChild(icon(ico));
-    n.style.left = (x + (Math.random() * 30 - 15)) + 'px';
+    n.style.left = (x + (auto ? 0 : Math.random() * 30 - 15)) + 'px';
     n.style.top = y + 'px';
-    $('floaters').appendChild(n);
+    box.appendChild(n);
     floaterCount++;
-    setTimeout(() => { n.remove(); floaterCount--; }, 950);
+    setTimeout(() => { n.remove(); floaterCount--; }, auto ? 1250 : 950);
+  }
+  // The intern raccoon: one subtle, rate-limited number per second with the trash its clicks made.
+  let lastAutoFloat = 0;
+  function autoClickFeedback(now) {
+    const cps = Engine.autoClicksPerSec(state);
+    if (!(cps > 0) || reducedMotion || document.hidden) return;
+    if (now - lastAutoFloat < 1000) return;
+    lastAutoFloat = now;
+    const v = Engine.clickValue(state) * cps;
+    if (!(v > 0)) return;
+    const alley = $('alley').getBoundingClientRect();
+    const d = $('dumpster').getBoundingClientRect();
+    if (!d.width) return;
+    spawnFloater(d.left - alley.left + d.width * 0.5, d.top - alley.top + d.height * 0.42, '+' + F(v), 'auto');
+    const lid = $('dumpster');
+    lid.classList.remove('nudge'); void lid.offsetWidth; lid.classList.add('nudge');
   }
 
   // ---------------------------------------------------------------- top bar
@@ -551,7 +643,8 @@
     setHidden(tg.node, !showT);
     if (showT) {
       setText(tg.val, F(s.tangerines));
-      setText(tg.rate, '×' + fmtMult(Engine.tangerineBoost(s)));
+      const orch = Engine.orchardRate ? Engine.orchardRate(s) : 0;
+      setText(tg.rate, '×' + fmtMult(Engine.tangerineBoost(s)) + (orch > 0 ? ' · ' + F(orch) + ' ' + tr('ui.perSecond') : ''));
       setTitle(tg.node, tr('res.tangerine.name') + ' — ' + tr('feast.boost', { x: fmtMult(Engine.tangerineBoost(s)) }));
     }
     const gr = top.res.grape;
@@ -584,8 +677,56 @@
     setText($('goalNums'), done ? '' : ready ? tr('goal.ready') : F(g.cur) + ' / ' + F(g.target));
     const showEta = !ready && Engine.qol(state, 'goalEta') && g.eta != null && isFinite(g.eta) && g.eta > 0;
     setText($('goalEta'), showEta ? tr('goal.eta', { time: FT(g.eta) }) : '');
-    setFlag($('goalbar'), 'done', done);
-    setFlag($('goalbar'), 'ready', ready);
+    // why this goal matters, or what to do next once it is reached
+    const why = goalWhy(g, ready);
+    setText($('goalWhy'), why.text);
+    goalTarget = ready ? why.tab : null;
+    const gb = $('goalbar');
+    setFlag(gb, 'done', done);
+    setFlag(gb, 'ready', ready);
+    setFlag(gb, 'actionable', !!goalTarget);
+    setTitle(gb, goalTarget ? tr('goal.helpReady') : '');
+  }
+  let goalTarget = null;   // tab to open when the reached goal bar is clicked
+  function goalWhy(g, ready) {
+    const out = { text: '', tab: null };
+    switch (g.key) {
+      case 'goal.reach': {
+        const skunkAt = (CREATURES.find(c => c.id === 'skunk') || {}).visibleAt || 2000;
+        const feastAt = (CONFIG.VISIBILITY && CONFIG.VISIBILITY.feastTabRunTotal) || 1e5;
+        if (g.target < skunkAt) out.text = tr('goal.why.skunks', { n: F(skunkAt) });
+        else if (g.target < feastAt) out.text = tr('goal.why.build', { n: F(feastAt) });
+        else out.text = tr('goal.why.feastTab');
+        break;
+      }
+      case 'goal.firstTangerine':
+        out.text = ready ? tr('goal.next.feast') : tr('goal.why.firstTangerine');
+        if (ready) out.tab = 'feast';
+        break;
+      case 'goal.firstGrape':
+        out.text = ready ? tr('goal.next.harvest') : tr('goal.why.firstGrape', { x: F(g.target) });
+        if (ready) out.tab = 'harvest';
+        break;
+      case 'goal.challenge': {
+        const id = g.params && g.params.name;
+        out.text = id ? tr('goal.why.challenge', { reward: tr('challenge.' + id + '.reward') }) : '';
+        break;
+      }
+      case 'goal.monument':
+        out.text = ready ? tr('goal.next.monument') : tr('goal.why.monument', { x: MONUMENT.allMult, n: dec(String(MONUMENT.tangerineMult)) });
+        if (ready) out.tab = 'harvest';
+        break;
+      case 'goal.done': out.text = tr('goal.why.done'); break;
+      default: break;
+    }
+    if (out.tab && !tabUnlocked(out.tab)) out.tab = null;
+    return out;
+  }
+  function showGoalHelp() {
+    const body = h('div');
+    body.appendChild(h('p', null, tr('goal.helpBody')));
+    body.appendChild(h('p', null, tr('goal.helpReady')));
+    showModal({ title: tr('goal.helpTitle'), icon: 'target', body, buttons: [{ label: tr('ui.close'), primary: true }] });
   }
 
   // ---------------------------------------------------------------- alley
@@ -619,6 +760,26 @@
         setMode(sb, 'ready');
       }
       setFlag(sb, 'off', !Engine.canActivateSkunks(s));
+      setText($('skunkHelp'), tr('alley.skunkHelp', {
+        d: Math.round(Engine.skunkDuration(s)), c: Math.round(Engine.skunkCooldown(s)),
+        n: Math.round(CONFIG.SKUNK.trashPerSkunk * 100),
+      }));
+    }
+    setHidden($('skunkHelp'), !visible);
+    // the intern raccoon (auto-click QoL): who works, how fast and what it makes
+    const cps = Engine.autoClicksPerSec(s);
+    const ib = $('intern');
+    setHidden(ib, !(cps > 0));
+    if (cps > 0) {
+      if (!ib._built) {
+        ib._built = true;
+        ib.insertBefore(portrait('raccoon', 'tiny'), ib.firstChild);
+      }
+      setText($('internName'), tr(Engine.qol(s, 'autoClick2') ? 'alley.internNight' : 'alley.intern'));
+      setText($('internRate'), tr('alley.internRate', { n: dec(String(cps)) }));
+      const clothes = Engine.rates(s).clothesPerClick * cps;
+      setText($('internMakes'), tr('alley.internMakes', { t: F(Engine.clickValue(s) * cps), c: F(clothes) }));
+      setTitle(ib, tr('alley.internTitle'));
     }
     // effect chips
     const wrap = $('effects');
@@ -682,12 +843,76 @@
   function selectTab(id) {
     if (!tabUnlocked(id)) return;
     if (activeTab !== id) sfx('toggle');
+    if (activeTab === 'achievements' && id !== 'achievements') achFresh.clear();
     activeTab = id;
     newTabs.delete(id);
+    attnTabs.delete(id);
+    if (id === 'achievements') markAchievementsSeen();
     renderTabs();
     renderPane(true);
   }
   function visibleTabs() { return TABS.filter(tabUnlocked); }
+
+  // ---- tab dots: something NEW became available in a tab you are not looking at.
+  // Each tab lists the actions available right now; a key that was not there last time lights the
+  // tab's dot until the tab is visited (or until nothing is available there any more). Things the
+  // player's automation handles on its own (auto-research, auto-craft) do not count.
+  const attnTabs = new Set();
+  const attnPrev = {};
+  let attnAt = 0;
+  function attentionKeys(id) {
+    const s = state, out = [];
+    if (!tabUnlocked(id)) return out;
+    if (id === 'gang') {
+      CREATURES.forEach(c => { if (Engine.creatureVisible(s, c.id) && !Engine.creatureBlocked(s, c.id)) out.push('v:' + c.id); });
+    } else if (id === 'workshop') {
+      RECIPES.forEach(r => {
+        if (s.tshop.workshop >= 1 && s.auto.craft[r.id]) return;
+        if (Engine.canCraft(s, r.id)) out.push(r.id);
+      });
+    } else if (id === 'research') {
+      if (Engine.restrict(s).noResearch || (s.tshop.autoResearch >= 1 && s.auto.research)) return out;
+      RESEARCH.forEach(r => {
+        if (!researchShown(r.id) || s.research[r.id] >= r.cap) return;
+        if (Engine.researchCost(s, r.id) <= s.trash) out.push(r.id);
+      });
+    } else if (id === 'feast') {
+      if (Engine.canFeast(s)) out.push('feast');
+      TSHOP.forEach(it => { const c = Engine.tshopCost(s, it.id); if (c != null && c <= s.tangerines) out.push('t:' + it.id); });
+    } else if (id === 'harvest') {
+      if (Engine.canHarvest(s)) out.push('harvest');
+      GSHOP.forEach(it => { const c = Engine.gshopCost(s, it.id); if (c != null && c <= s.grapes) out.push('g:' + it.id); });
+      if (s.stats.harvests >= 1) { const c = Engine.monumentCost(s); if (c != null && c <= s.grapes) out.push('monument'); }
+    } else if (id === 'challenges') {
+      if (!s.challenge.active) CHALLENGES.forEach(c => { if (challengeStatus(c.id) === 'available') out.push(c.id); });
+    }
+    return out;
+  }
+  function updateAttention(now) {
+    if (now - attnAt < 400) return;
+    attnAt = now;
+    ['gang', 'workshop', 'research', 'feast', 'harvest', 'challenges'].forEach(id => {
+      const keys = attentionKeys(id);
+      const prev = attnPrev[id] || new Set();
+      if (id !== activeTab && keys.some(k => !prev.has(k))) attnTabs.add(id);
+      if (!keys.length || id === activeTab) attnTabs.delete(id);
+      attnPrev[id] = new Set(keys);
+    });
+  }
+
+  // ---- achievements stay highlighted until seen (ids kept in settings.achSeen)
+  const achFresh = new Set();   // highlighted during the current visit to the tab
+  function unseenAch() {
+    const seen = settings.achSeen || [];
+    return Object.keys(state.ach).filter(id => state.ach[id] && seen.indexOf(id) < 0);
+  }
+  function markAchievementsSeen() {
+    const un = unseenAch();
+    if (!un.length) return;
+    un.forEach(id => achFresh.add(id));
+    settings.achSeen = (settings.achSeen || []).concat(un);
+    saveSettings();
+  }
   function renderTabs() {
     if ($('tabs')._lang !== langVer) {
       TABS.forEach(id => { setText(tabBtns[id]._label, tr('tab.' + id)); });
@@ -702,7 +927,7 @@
       }
       setHidden(tabBtns[id], !un);
       setFlag(tabBtns[id], 'active', id === activeTab);
-      setFlag(tabBtns[id], 'new', newTabs.has(id));
+      setFlag(tabBtns[id], 'new', id !== activeTab && (newTabs.has(id) || attnTabs.has(id) || (id === 'achievements' && unseenAch().length > 0)));
       tabBtns[id].setAttribute('aria-selected', id === activeTab ? 'true' : 'false');
     });
     if (!tabUnlocked(activeTab)) activeTab = 'gang';
@@ -799,34 +1024,141 @@
     return '';
   }
 
+  function autoKeyOf(id) { return 'auto' + id[0].toUpperCase() + id.slice(1); }
+  // Every pane opens with the same header: title on the left, tools (sort, amount, all on/off) on the right.
+  function paneHead(title, tools) {
+    const hd = h('div', 'pane-head');
+    hd.appendChild(h('h2', null, title));
+    const list = (tools || []).filter(Boolean);
+    if (list.length) {
+      const t = h('div', 'pane-tools');
+      list.forEach(n => t.appendChild(n));
+      hd.appendChild(t);
+    }
+    return hd;
+  }
+  // Sort control shared by research and both shops; the choice lives in settings.sortBy.
+  function sortControl(refs) {
+    const row = h('div', 'seg');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', tr('ui.sortBy'));
+    row.appendChild(h('span', 'seg-label', tr('ui.sortBy')));
+    refs.sortBtns = [];
+    [['cost', 'ui.sortCost'], ['name', 'ui.sortName']].forEach(([k, key]) => {
+      const b = btn('chipbtn', tr(key), () => {
+        if (settings.sortBy === k) return;
+        settings.sortBy = k; saveSettings(); sfx('toggle'); renderPane(true);
+      });
+      b._k = k;
+      refs.sortBtns.push(b);
+      row.appendChild(b);
+    });
+    updateSort(refs);
+    return row;
+  }
+  function updateSort(refs) {
+    (refs.sortBtns || []).forEach(b => {
+      const on = settings.sortBy === b._k;
+      setFlag(b, 'on', on);
+      if (b._p !== on) { b._p = on; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    });
+  }
+  // cost ascending (maxed items last, table order on ties) or name A–Z in the current language
+  function sortList(list, costOf, nameOf) {
+    const arr = list.slice();
+    if (settings.sortBy === 'name') {
+      const coll = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator(settings.lang) : null;
+      arr.sort((a, b) => coll ? coll.compare(nameOf(a), nameOf(b)) : (nameOf(a) < nameOf(b) ? -1 : 1));
+    } else {
+      const v = (x) => { const c = costOf(x); return c == null || !isFinite(c) ? Number.MAX_VALUE : c; };
+      arr.sort((a, b) => v(a) - v(b));
+    }
+    return arr;
+  }
+  function researchOrder() {
+    const s = state;
+    const ids = RESEARCH.filter(r => researchShown(r.id)).map(r => r.id);
+    return sortList(ids, id => (s.research[id] >= RES_T[id].cap ? null : Engine.researchCost(s, id)), id => tr('research.' + id + '.name'));
+  }
+  function shopOrder(table, kind) {
+    const s = state;
+    const costOf = (it) => kind === 'tshop' ? Engine.tshopCost(s, it.id) : Engine.gshopCost(s, it.id);
+    const nameOf = (it) => tr(kind + '.' + it.id + '.name');
+    if (kind !== 'tshop') return sortList(table, costOf, nameOf);
+    // the tangerine shop keeps its two groups (boosts, then automation); sorting happens inside each
+    const cats = [];
+    table.forEach(it => { if (cats.indexOf(it.category) < 0) cats.push(it.category); });
+    return cats.reduce((out, c) => out.concat(sortList(table.filter(it => it.category === c), costOf, nameOf)), []);
+  }
+  // One button that switches a whole group of automation toggles: off if any is on, else all on.
+  function allAutoBtn(getKeys, getObj, onKey, offKey) {
+    const b = btn('btn btn-sm', '', () => {
+      const obj = getObj();
+      const keys = getKeys();
+      const anyOn = keys.some(k => obj[k]);
+      keys.forEach(k => { obj[k] = !anyOn; });
+      sfx('toggle'); renderNow();
+    });
+    b._upd = () => { const obj = getObj(); setText(b, tr(getKeys().some(k => obj[k]) ? offKey : onKey)); };
+    b._upd();
+    return b;
+  }
+  // runTotal at which the current tangerine count was reached (bisection on a shallow copy, so it
+  // follows whatever formula the engine uses). Cached per (gain, next).
+  let tPrevCache = { k: null, v: 0 };
+  function tangerinePrevAt(s, gain, next) {
+    if (gain < 1) return 0;
+    const key = gain + '|' + next;
+    if (tPrevCache.k === key) return tPrevCache.v;
+    const probe = Object.assign({}, s);
+    let lo = 0, hi = Math.min(next, s.runTotal);
+    for (let i = 0; i < 60 && hi - lo > Math.max(1e-6, hi * 1e-9); i++) {
+      const mid = (lo + hi) / 2;
+      probe.runTotal = mid;
+      if (Engine.feastGain(probe) >= gain) hi = mid; else lo = mid;
+    }
+    tPrevCache = { k: key, v: hi };
+    return hi;
+  }
+
   const PANES = {
     gang: {
       sig() {
         const s = state;
         return CREATURES.map(c => (Engine.creatureVisible(s, c.id) || s.creatures[c.id] > 0 ? 1 : 0) + (Engine.creatureBlocked(s, c.id) ? 'b' : '')).join('') +
-          (Engine.qol(s, 'bulkHire') ? 'B' : '') + CREATURES.map(c => s.tshop['auto' + c.id[0].toUpperCase() + c.id.slice(1)] ? 1 : 0).join('');
+          (Engine.qol(s, 'bulkHire') ? 'B' : '') + CREATURES.map(c => s.tshop[autoKeyOf(c.id)] ? 1 : 0).join('');
       },
       build(root, refs) {
         const s = state;
-        if (Engine.qol(s, 'bulkHire')) root.appendChild(buyAmountRow(refs));
+        const shown = CREATURES.filter(c => Engine.creatureVisible(s, c.id) || s.creatures[c.id] > 0);
+        const autoIds = shown.filter(c => s.tshop[autoKeyOf(c.id)] >= 1).map(c => c.id);
+        const tools = [];
+        if (Engine.qol(s, 'bulkHire')) tools.push(buyAmountRow(refs));
+        if (autoIds.length > 1) { refs.all = allAutoBtn(() => autoIds, () => state.auto.hire, 'auto.allHireOn', 'auto.allHireOff'); tools.push(refs.all); }
+        root.appendChild(paneHead(tr('tab.gang'), tools));
         refs.cards = [];
+        refs.toggles = [];
         const grid = h('div', 'cards');
-        CREATURES.forEach(c => {
-          if (!(Engine.creatureVisible(s, c.id) || s.creatures[c.id] > 0)) return;
+        shown.forEach(c => {
           const card = h('div', 'card creature');
           const hd = cardHead(portrait(c.id), tr('creature.' + c.id + '.name'), tr('ui.consumable'));
           card.appendChild(hd);
           const desc = h('p', 'desc');
           card.appendChild(desc);
+          if (c.id === 'skunk') card.appendChild(h('p', 'note', tr('creature.skunk.help')));
           card.appendChild(h('p', 'flavor', tr('creature.' + c.id + '.flavor')));
           const blocked = Engine.creatureBlocked(s, c.id);
-          const autoKey = 'auto' + c.id[0].toUpperCase() + c.id.slice(1);
-          if (s.tshop[autoKey] >= 1) {
-            card.appendChild(toggleBtn(() => state.auto.hire[c.id], v => { state.auto.hire[c.id] = v; }, tr('auto.hire', { name: tr('creature.' + c.id + '.name') })));
-          }
           if (blocked) {
             card.classList.add('blocked');
             card.appendChild(lockNote(tr('ui.blockedByChallenge')));
+          }
+          // footer: the auto-hire switch sits right above the buy row on every card, so they line up
+          const foot = h('div', 'card-foot');
+          if (s.tshop[autoKeyOf(c.id)] >= 1) {
+            const tg = toggleBtn(() => state.auto.hire[c.id], v => { state.auto.hire[c.id] = v; }, tr('auto.hireCard'));
+            tg.title = tr('auto.hire', { name: tr('creature.' + c.id + '.name') });
+            foot.appendChild(tg);
+            refs.toggles.push(tg);
           }
           const row = h('div', 'buy-row');
           const b = btn('btn', '', () => {
@@ -838,7 +1170,8 @@
           });
           const cost = costEl('trash');
           row.appendChild(b); row.appendChild(cost);
-          card.appendChild(row);
+          foot.appendChild(row);
+          card.appendChild(foot);
           refs.cards.push({ id: c.id, hd, desc, b, cost, card });
           grid.appendChild(card);
         });
@@ -849,6 +1182,8 @@
         const bulk = Engine.qol(s, 'bulkHire');
         const amt = bulk ? settings.buyAmount : 1;
         (refs.amountBtns || []).forEach(b => setFlag(b, 'on', b._a === amt));
+        refs.toggles.forEach(t => t._upd());
+        if (refs.all) refs.all._upd();
         refs.cards.forEach(r => {
           setText(r.hd._extra, F(s.creatures[r.id]));
           setTitle(r.hd._extra, tr('ui.owned'));
@@ -872,10 +1207,16 @@
       },
       build(root, refs) {
         const s = state;
+        const shown = RECIPES.filter(rc => Engine.recipeVisible(s, rc.id));
+        const auto = s.tshop.workshop >= 1;
+        const tools = [];
+        if (auto && shown.length > 1) { refs.all = allAutoBtn(() => shown.map(r => r.id), () => state.auto.craft, 'auto.allCraftOn', 'auto.allCraftOff'); tools.push(refs.all); }
+        root.appendChild(paneHead(tr('tab.workshop'), tools));
+        if (auto) root.appendChild(h('p', 'pane-intro', tr('workshop.autoHelp')));
         refs.cards = [];
+        refs.toggles = [];
         const grid = h('div', 'cards');
-        RECIPES.forEach(rc => {
-          if (!Engine.recipeVisible(s, rc.id)) return;
+        shown.forEach(rc => {
           const card = h('div', 'card recipe');
           const hd = cardHead(null, tr('recipe.' + rc.id + '.name'), tr('ui.consumable'));
           card.appendChild(hd);
@@ -884,8 +1225,12 @@
           card.appendChild(h('p', 'flavor', tr('recipe.' + rc.id + '.flavor')));
           const chips = h('div', 'ingredients');
           card.appendChild(chips);
-          if (s.tshop.workshop >= 1) {
-            card.appendChild(toggleBtn(() => state.auto.craft[rc.id], v => { state.auto.craft[rc.id] = v; }, tr('auto.craft', { name: tr('recipe.' + rc.id + '.name') })));
+          const foot = h('div', 'card-foot');
+          if (auto) {
+            const tg = toggleBtn(() => state.auto.craft[rc.id], v => { state.auto.craft[rc.id] = v; }, tr('auto.craftCard'));
+            tg.title = tr('auto.craft', { name: tr('recipe.' + rc.id + '.name') });
+            foot.appendChild(tg);
+            refs.toggles.push(tg);
           }
           const row = h('div', 'buy-row');
           const b = btn('btn', tr('ui.craft'), () => {
@@ -901,7 +1246,8 @@
             });
             row.appendChild(bm);
           }
-          card.appendChild(row);
+          foot.appendChild(row);
+          card.appendChild(foot);
           refs.cards.push({ id: rc.id, hd, desc, chips, b, bm, card, chipSig: null });
           grid.appendChild(card);
         });
@@ -909,6 +1255,8 @@
       },
       update(refs) {
         const s = state;
+        refs.toggles.forEach(t => t._upd());
+        if (refs.all) refs.all._upd();
         refs.cards.forEach(r => {
           const rc = REC[r.id];
           const made = s.crafted[r.id];
@@ -938,11 +1286,11 @@
             setText(c.n._v, F(Math.floor(have)) + '/' + F(c.need));
             setFlag(c.n, 'short', have < c.need);
           });
-          setHidden(r.chips, capped);
+          setFlag(r.chips, 'capped', capped);
           const ok = Engine.canCraft(s, r.id);
           setText(r.b, capped ? tr('ui.max') : tr('ui.craft'));
           setAction(r.b, ok);
-          if (r.bm) { setHidden(r.bm, capped); setFlag(r.bm, 'off', !ok); }
+          if (r.bm) { setFlag(r.bm, 'gone', capped); setFlag(r.bm, 'off', !ok); }
           setFlag(r.card, 'maxed', capped);
         });
       },
@@ -951,21 +1299,21 @@
     research: {
       sig() {
         const s = state;
-        const ids = RESEARCH.filter(r => researchShown(r.id)).map(r => r.id).join(',');
-        return ids + (Engine.restrict(s).noResearch ? 'N' : '') + (s.tshop.autoResearch ? 'A' : '');
+        return researchOrder().join(',') + (Engine.restrict(s).noResearch ? 'N' : '') + (s.tshop.autoResearch ? 'A' : '') + settings.sortBy;
       },
       build(root, refs) {
         const s = state;
         refs.cards = [];
-        if (Engine.restrict(s).noResearch) root.appendChild(lockNote(tr('ui.blockedByChallenge')));
+        const tools = [sortControl(refs)];
         if (s.tshop.autoResearch >= 1) {
-          const bar1 = h('div', 'pane-tools');
-          bar1.appendChild(toggleBtn(() => state.auto.research, v => { state.auto.research = v; }, tr('auto.research')));
-          root.appendChild(bar1);
+          refs.autoTg = toggleBtn(() => state.auto.research, v => { state.auto.research = v; }, tr('auto.research'));
+          tools.unshift(refs.autoTg);
         }
+        root.appendChild(paneHead(tr('tab.research'), tools));
+        if (Engine.restrict(s).noResearch) root.appendChild(lockNote(tr('ui.blockedByChallenge')));
         const grid = h('div', 'cards');
-        RESEARCH.forEach(rs => {
-          if (!researchShown(rs.id)) return;
+        researchOrder().forEach(id => {
+          const rs = RES_T[id];
           const card = h('div', 'card research');
           const hd = cardHead(null, tr('research.' + rs.id + '.name'), tr('ui.passive'));
           card.appendChild(hd);
@@ -988,6 +1336,8 @@
       },
       update(refs) {
         const s = state;
+        updateSort(refs);
+        if (refs.autoTg) refs.autoTg._upd();
         refs.cards.forEach(r => {
           const rs = RES_T[r.id];
           const lvl = s.research[r.id];
@@ -1010,38 +1360,52 @@
     },
 
     feast: {
-      sig() { return 'f' + (state.stats.feasts > 0 ? 1 : 0); },
+      sig() { return 'f' + (state.stats.feasts > 0 ? 1 : 0) + shopOrder(TSHOP, 'tshop').map(i => i.id).join(',') + settings.sortBy; },
       build(root, refs) {
+        root.appendChild(paneHead(tr('tab.feast')));
         const top = h('div', 'prestige-box tangerine');
         refs.btn = btn('btn big prestige-btn', tr('feast.button'), onFeastClick);
         refs.gain = gainFigure('citrus');
-        refs.next = h('p', 'prestige-next');
         refs.boost = h('p', 'prestige-boost');
+        // progress towards the next tangerine
+        refs.prog = h('div', 'prestige-prog');
+        refs.progBar = bar('tangerine-bar');
+        refs.progText = h('p', 'prestige-prog-text');
+        refs.prog.appendChild(refs.progBar); refs.prog.appendChild(refs.progText);
         const info = h('div', 'prestige-info');
-        info.appendChild(h('h2', null, tr('feast.title')));
-        info.appendChild(refs.gain); info.appendChild(refs.next); info.appendChild(refs.boost);
+        info.appendChild(refs.gain); info.appendChild(refs.prog); info.appendChild(refs.boost);
         top.appendChild(info);
         top.appendChild(refs.btn);
         root.appendChild(top);
-        root.appendChild(h('h3', 'section-title', tr('feast.shopTitle')));
+        const head = h('div', 'section-head');
+        head.appendChild(h('h3', 'section-title', tr('feast.shopTitle')));
+        head.appendChild(sortControl(refs));
+        root.appendChild(head);
         refs.shop = buildShop(root, TSHOP, 'tshop');
       },
       update(refs) {
         const s = state;
+        updateSort(refs);
         const gain = Engine.feastGain(s);
         const ok = Engine.canFeast(s);
+        const next = Engine.nextTangerineAt(s);
         setAction(refs.btn, ok);
         setText(refs.gain._n, tr('feast.gain', { gain: F(gain) }));
-        setText(refs.next, ok ? tr('feast.next', { next: F(Engine.nextTangerineAt(s)) }) : tr('feast.notReady', { next: F(Engine.nextTangerineAt(s)) }));
         setText(refs.boost, tr('feast.boost', { x: fmtMult(Engine.tangerineBoost(s)) }));
+        const prev = tangerinePrevAt(s, gain, next);
+        const frac = next > prev ? (s.runTotal - prev) / (next - prev) : 0;
+        setBar(refs.progBar._fill, frac);
+        const left = Math.max(0, next - s.runTotal);
+        setText(refs.progText, tr(gain >= 1 ? 'feast.progress' : 'feast.progressFirst', { left: F(left) }) + ' · ' + F(s.runTotal) + ' / ' + F(next));
         updateShop(refs.shop, 'tshop');
       },
     },
 
     harvest: {
-      sig() { return 'h' + (state.stats.harvests > 0 ? 1 : 0); },
+      sig() { return 'h' + (state.stats.harvests > 0 ? 1 : 0) + shopOrder(GSHOP, 'gshop').map(i => i.id).join(',') + settings.sortBy; },
       build(root, refs) {
         const s = state;
+        root.appendChild(paneHead(tr('tab.harvest')));
         const top = h('div', 'prestige-box grape');
         refs.btn = btn('btn big prestige-btn', tr('harvest.button'), onHarvestClick);
         refs.gain = gainFigure('grape');
@@ -1049,12 +1413,14 @@
         refs.cycle = h('p', 'prestige-next');
         refs.boost = h('p', 'prestige-boost');
         const info = h('div', 'prestige-info');
-        info.appendChild(h('h2', null, tr('harvest.title')));
         [refs.gain, refs.next, refs.cycle, refs.boost].forEach(n => info.appendChild(n));
         top.appendChild(info);
         top.appendChild(refs.btn);
         root.appendChild(top);
-        root.appendChild(h('h3', 'section-title', tr('harvest.shopTitle')));
+        const head = h('div', 'section-head');
+        head.appendChild(h('h3', 'section-title', tr('harvest.shopTitle')));
+        head.appendChild(sortControl(refs));
+        root.appendChild(head);
         refs.shop = buildShop(root, GSHOP, 'gshop');
         if (s.stats.harvests >= 1) {
           const mon = h('div', 'monument');
@@ -1086,6 +1452,7 @@
       },
       update(refs) {
         const s = state;
+        updateSort(refs);
         const gain = Engine.harvestGain(s);
         setAction(refs.btn, Engine.canHarvest(s));
         setText(refs.gain._n, tr('harvest.gain', { gain: F(gain) }));
@@ -1114,8 +1481,8 @@
         return CHALLENGES.map(c => challengeStatus(c.id)).join(',');
       },
       build(root, refs) {
-        root.appendChild(h('h2', null, tr('challenges.title')));
-        root.appendChild(h('p', 'muted', tr('challenges.intro')));
+        root.appendChild(paneHead(tr('challenges.title')));
+        root.appendChild(h('p', 'pane-intro', tr('challenges.intro')));
         refs.cards = [];
         const grid = h('div', 'cards');
         CHALLENGES.forEach(c => {
@@ -1174,20 +1541,20 @@
     achievements: {
       sig() {
         const s = state;
-        return Object.keys(s.ach).length + '|' + automationSig();
+        return Object.keys(s.ach).length + '|' + automationSig() + '|' + Array.from(achFresh).join(',');
       },
       build(root, refs) {
         const s = state;
-        const head = h('div', 'pane-head');
-        refs.count = h('h2', null);
         refs.countN = h('span', 'card-extra');
-        head.appendChild(refs.count); head.appendChild(refs.countN);
-        refs.bonus = h('p', 'muted');
-        root.appendChild(head); root.appendChild(refs.bonus);
+        root.appendChild(paneHead(tr('ach.title'), [refs.countN]));
+        refs.bonus = h('p', 'pane-intro');
+        root.appendChild(refs.bonus);
         // automation + QoL
         const autos = buildAutomation();
         if (autos) {
-          root.appendChild(h('h3', 'section-title', tr('feast.automationTitle')));
+          const sh = h('div', 'section-head');
+          sh.appendChild(h('h3', 'section-title', tr('feast.automationTitle')));
+          root.appendChild(sh);
           root.appendChild(autos);
           refs.autos = autos;
         }
@@ -1198,12 +1565,16 @@
           root.appendChild(ql);
         }
         const grid = h('div', 'ach-grid');
-        ACHIEVEMENTS.forEach(a => {
+        const isFresh = (a) => !!s.ach[a.id] && achFresh.has(a.id);
+        ACHIEVEMENTS.filter(isFresh).concat(ACHIEVEMENTS.filter(a => !isFresh(a))).forEach(a => {
           const got = !!s.ach[a.id];
-          const card = h('div', 'ach ' + (got ? 'got' : 'locked'));
+          const fresh = got && achFresh.has(a.id);
+          const card = h('div', 'ach ' + (got ? 'got' : 'locked') + (fresh ? ' fresh' : ''));
           card.appendChild(icon(got ? 'trophy' : 'lock', 'ach-icon'));
           const txt = h('div', 'ach-text');
-          txt.appendChild(h('strong', null, got ? tr('ach.' + a.id + '.name') : tr('ach.hidden')));
+          const nm = h('strong', null, got ? tr('ach.' + a.id + '.name') : tr('ach.hidden'));
+          if (fresh) nm.appendChild(h('span', 'new-tag', tr('ui.new')));
+          txt.appendChild(nm);
           txt.appendChild(h('span', 'ach-desc', tr('ach.' + a.id + '.desc', { n: F(a.n) })));
           if (a.unlock) txt.appendChild(h('span', 'ach-unlock', tr('ach.unlocks', { name: tr('qol.' + a.unlock) })));
           card.appendChild(txt);
@@ -1215,7 +1586,6 @@
       update(refs) {
         const s = state;
         const n = Object.keys(s.ach).length;
-        setText(refs.count, tr('ach.title'));
         setText(refs.countN, tr('ach.count', { n, x: ACHIEVEMENTS.length }));
         setText(refs.bonus, tr('ach.bonus', { n: Math.round((Engine.achMult(s) - 1) * 100) }));
         if (refs.autos) refs.autos.querySelectorAll('.toggle').forEach(b => b._upd && b._upd());
@@ -1226,7 +1596,7 @@
     stats: {
       sig() { return Engine.qol(state, 'eventLog') ? 'L' + state.events.log.length + ':' + (state.events.log[0] ? state.events.log[0].t + '' + state.events.log[0].claimed : '') : 'n'; },
       build(root, refs) {
-        root.appendChild(h('h2', null, tr('stats.title')));
+        root.appendChild(paneHead(tr('stats.title')));
         const tbl = h('div', 'stats-list');
         refs.rows = {};
         ['clicks', 'lifetimeTrash', 'playTime', 'runTime', 'bestRun', 'feasts', 'harvests', 'tangerinesEarned', 'grapesEarned', 'skunkUses', 'crafts', 'goodEvents', 'badEvents'].forEach(k => {
@@ -1275,7 +1645,7 @@
     options: {
       sig() { return 'o'; },
       build(root) {
-        root.appendChild(h('h2', null, tr('options.title')));
+        root.appendChild(paneHead(tr('options.title')));
         const form = h('div', 'options');
         // language
         const langs = (typeof LANGS !== 'undefined' && LANGS) ? LANGS : { en: 'English', es: 'Español' };
@@ -1367,7 +1737,7 @@
     const grid = h('div', 'cards shop ' + kind);
     const refs = [];
     let lastCat = null;
-    table.forEach(item => {
+    shopOrder(table, kind).forEach(item => {
       if (kind === 'tshop' && item.category !== lastCat) {
         lastCat = item.category;
         if (item.category === 'automation') grid.appendChild(h('div', 'grid-sep', tr('feast.automationTitle')));
@@ -1600,6 +1970,7 @@
     confirmModal(tr('options.reset'), tr('options.resetConfirm1'), () => {
       setTimeout(() => {
         confirmModal(tr('options.reset'), tr('options.resetConfirm2'), () => {
+          settings.achSeen = []; saveSettings();
           resetting = true;
           try { localStorage.removeItem(CONFIG.SAVE_KEY); } catch (e) { /* ignore */ }
           location.reload();
@@ -1615,6 +1986,9 @@
     TABS.forEach(id => { if (tabUnlocked(id)) knownTabs.add(id); });
     wonShown = !!state.won;
     lastRunTime = state.runTime;
+    settings.achSeen = Object.keys(state.ach).filter(id => state.ach[id]); saveSettings();
+    achFresh.clear(); attnTabs.clear();
+    Object.keys(attnPrev).forEach(k => delete attnPrev[k]);
     structVer++;
     updateLayer();
     renderNow();
@@ -1624,6 +1998,10 @@
   function render() {
     if (state.runTime < lastRunTime - 0.5) { seenResearch.clear(); structVer++; }
     lastRunTime = state.runTime;
+    const now = Date.now();
+    if (activeTab === 'achievements') markAchievementsSeen();
+    updateAttention(now);
+    autoClickFeedback(now);
     renderTop();
     renderGoal();
     renderAlley();
@@ -1648,6 +2026,8 @@
       }
     });
     dump.addEventListener('click', (e) => e.preventDefault());
+    $('goalHelp').addEventListener('click', (e) => { e.stopPropagation(); showGoalHelp(); });
+    $('goalbar').addEventListener('click', () => { if (goalTarget) selectTab(goalTarget); });
     $('skunkBtn').addEventListener('click', () => {
       if (!Engine.activateSkunks(state)) { sfx('error'); return; }
       sfx('skunkOn');
@@ -1692,7 +2072,13 @@
     buildTabs();
     bindInput();
     if (state.events.pending) ensureGoodCard();
+    if (!Array.isArray(settings.achSeen)) {
+      // older saves: what is already earned counts as seen, so the tab does not light up with old news
+      settings.achSeen = Object.keys(state.ach).filter(id => state.ach[id]);
+      if (hadSettings || hadSave) saveSettings();
+    }
     renderNow();
+    if (!hadSave && !hadSettings) showFirstRun();
     lastTick = Date.now();
     requestAnimationFrame(frame);
   }

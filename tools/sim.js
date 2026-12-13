@@ -26,7 +26,7 @@ const mmss = (sec) => E.fmtTime(sec);
 
 const TSHOP_PRIORITY = ['paws', 'secondhand', 'family', 'pantry', 'eye', 'ferment', 'alarm', 'autoOpossum', 'longNap',
   'autoRaccoon', 'nose', 'autoSkunk', 'autoResearch', 'memory', 'workshop'];
-const GSHOP_PRIORITY = ['must', 'bunch', 'monument', 'heritage', 'cellar', 'catcher', 'autoFeast', 'luckyStreak', 'den', 'roots'];
+const GSHOP_PRIORITY = ['must', 'bunch', 'basket', 'monument', 'orchard', 'heritage', 'cellar', 'catcher', 'autoFeast', 'luckyStreak', 'den', 'roots'];
 const CRAFT_ORDER = ['perfume', 'squad', 'truck', 'gang', 'cart', 'coat'];
 
 // ---------------------------------------------------------------- one run
@@ -86,8 +86,10 @@ function runSeed(seed) {
       } else if (n.type === 'eventMissed') {
         const e = out.events.slice().reverse().find((x) => x.id === n.id && x.status === 'pending'); if (e) e.status = 'missed';
       } else if (n.type === 'challengeDone') {
-        resets++;   // lifting a restriction (e.g. Diet ×0.1) is a milestone jump, not runaway growth
-        out.challenges.push({ t, id: n.id, what: 'complete', runLen: s.runTime });
+        // completing a challenge performs an automatic Feast (run reset)
+        out.challenges.push({ t, id: n.id, what: 'complete', runLen: runTimeBefore, gain: n.data ? n.data.gain : 0 });
+        if (n.data && n.data.gain > 0) afterFeast(t, n.data.gain, runTimeBefore, runTotalBefore, 'challengeDone');
+        else resets++;
       } else if (n.type === 'autoFeast') {
         afterFeast(t, n.data.gain, runTimeBefore, runTotalBefore, 'auto');
       } else if (n.type === 'achievement') {
@@ -209,6 +211,8 @@ function runSeed(seed) {
         research: Object.fromEntries(Object.entries(s.research).filter(([, v]) => v > 0)),
         tangerines: s.tangerines, cycle: s.tangerinesCycle, grapes: s.grapes, feasts: s.stats.feasts, harvests: s.stats.harvests,
         challengesDone: E.statValue(s, 'challengesDone'), ach: E.achCount(s),
+        gshop: Object.fromEntries(Object.entries(s.gshop).filter(([, v]) => v > 0)), monument: s.monument,
+        feastGain: E.feastGain(s), feastCap: E.feastSoftcap(s),
       });
     }
   }
@@ -239,6 +243,7 @@ function runSeed(seed) {
     if (ratio > out.maxRecordJump.ratio) out.maxRecordJump = { ratio, t: sm[i].t };
   }
   out.feastsBeforeHarvest = out.harvests.length ? out.feasts.filter((f) => f.t <= out.harvests[0].t).length : out.feasts.length;
+  out.eventsPerHour = out.events.filter((e) => e.t <= 3600).length;   // events seen in the first hour
   out.at2h = { feasts: out.feasts.filter((f) => f.t <= 7200).length, harvests: out.harvests.filter((h) => h.t <= 7200).length };
   const m1 = out.monument.find((m) => m.stage === 1); if (m1) mark('monument1', m1.t);
   const m10 = out.monument.find((m) => m.stage === 10); if (m10) mark('monument10', m10.t);
@@ -260,7 +265,7 @@ function printRun(r) {
   console.log('Harvests:');
   for (const h of r.harvests) console.log(`  #${h.n} ${mmss(h.t).padStart(8)} +${E.fmt(h.gain)} 🍇`);
   console.log('Challenges:');
-  for (const c of r.challenges) console.log(`  ${mmss(c.t).padStart(8)} ${c.what} ${c.id}${c.runLen ? ' (run ' + mmss(c.runLen) + ')' : ''}`);
+  for (const c of r.challenges) console.log(`  ${mmss(c.t).padStart(8)} ${c.what} ${c.id}${c.runLen ? ' (run ' + mmss(c.runLen) + ')' : ''}${c.gain ? ' +' + E.fmt(c.gain) + ' 🍊' : ''}`);
   if (r.monument.length) console.log('Monument: ' + r.monument.map((m) => `stage ${m.stage} @${mmss(m.t)}`).join(', '));
   console.log('Events:');
   for (const e of r.events) {
@@ -278,6 +283,7 @@ function printRun(r) {
     console.log(`  ${mmss(sn.t).padStart(8)} inc ${E.fmt(sn.income)}/s run ${E.fmt(sn.runTotal)} life ${E.fmt(sn.lifetime)} 🦝${sn.creatures.raccoon} 🐀${sn.creatures.opossum} 🦨${sn.creatures.skunk}` +
       ` crafted ${JSON.stringify(sn.crafted).replace(/"/g, '')} 🍊${sn.tangerines} (cycle ${sn.cycle}) 🍇${sn.grapes} F${sn.feasts} H${sn.harvests} C${sn.challengesDone} A${sn.ach}`);
     console.log(`           research ${JSON.stringify(sn.research).replace(/"/g, '')}`);
+    console.log(`           grape shop ${JSON.stringify(sn.gshop).replace(/"/g, '')} monument ${sn.monument} feastGain ${E.fmt(sn.feastGain)} (cap ${E.fmt(sn.feastCap)})`);
   }
 }
 if (args.csv) {
@@ -303,6 +309,10 @@ if (at120.length) {
 }
 
 const medOf = (f) => median(results.map(f));
+const chRuns = {};
+for (const r of results) for (const c of r.challenges) if (c.what === 'complete') (chRuns[c.id] = chRuns[c.id] || []).push(c.runLen);
+console.log('  challenge runs (min / median): ' + CHALLENGES.map((c) => chRuns[c.id] ? `${c.id} ${mmss(Math.min(...chRuns[c.id]))} / ${mmss(median(chRuns[c.id]))}` : `${c.id} -`).join(', '));
+console.log(`  events in the first hour (median) ${medOf((r) => r.eventsPerHour)}; first event (max) ${mmss(Math.max(...results.map((r) => r.checks.firstEventAt || 0)))}`);
 console.log('  per seed: ' + results.map((r) => `#${r.seed} jump ×${E.fmt(r.maxJump.ratio)}@${mmss(r.maxJump.t)} H@2h ${r.at2h.harvests}`).join(', '));
 console.log(`  Feasts before 1st Harvest (median) ${medOf((r) => r.feastsBeforeHarvest)}; by 2 h (median): ${medOf((r) => r.at2h.feasts)} Feasts, ${medOf((r) => r.at2h.harvests)} Harvests; largest 3-min jump ×${E.fmt(Math.max(...results.map((r) => r.maxJump.ratio)))} (median ×${E.fmt(medOf((r) => r.maxJump.ratio))}); record trash/s 3-min growth median ×${E.fmt(medOf((r) => r.maxRecordJump.ratio))}`);
 
@@ -317,8 +327,8 @@ const fmtT = (x) => (x === undefined ? 'never' : mmss(x));
 const inR = (x, lo, hi) => x !== undefined && x >= lo && x <= hi;
 const strictTimes = args.cps === 2.5;   // timing targets are defined for the reference bot (cps 2.5)
 if (strictTimes) {
-  check(`first Feast median in [10, 13] min, every seed in [9, 15] (median ${fmtT(medT(f1))})`, inR(medT(f1), 600, 780) && f1.every((x) => inR(x, 540, 900)));
-  check(`first Harvest median in [60, 75] min, every seed in [55, 80] (median ${fmtT(medT(h1))})`, inR(medT(h1), 3600, 4500) && h1.every((x) => inR(x, 3300, 4800)));
+  check(`first Feast median in [8:30, 12:00], every seed in [7:30, 14:00] (median ${fmtT(medT(f1))})`, inR(medT(f1), 510, 720) && f1.every((x) => inR(x, 450, 840)));
+  check(`first Harvest median in [45, 55] min, every seed in [40, 62] (median ${fmtT(medT(h1))})`, inR(medT(h1), 2700, 3300) && h1.every((x) => inR(x, 2400, 3720)));
   const fb = medOf((r) => r.feastsBeforeHarvest);
   check(`Feasts before 1st Harvest median in [6, 12] (${fb})`, fb >= 6 && fb <= 12);
   const h2 = medOf((r) => r.at2h.harvests);
@@ -327,10 +337,16 @@ if (strictTimes) {
   check(`Golden Dumpster stage 1 median in [1:40, 2:30] (${fmtT(m1)})`, inR(m1, 6000, 9000));
   check('Golden Dumpster not completed before 4 h', results.every((r) => r.milestones.monument10 === undefined || r.milestones.monument10 >= 14400));
   const st = medT(results.map((r) => r.milestones['challenge.strike']));
-  check(`Paw Strike median in [30, 45] min (${fmtT(st)})`, inR(st, 1800, 2700));
+  check(`Paw Strike median in [25, 40] min (${fmtT(st)})`, inR(st, 1500, 2400));
 }
 check(`largest 3-min trash/s jump outside prestige ≤ ×50 (max ×${E.fmt(Math.max(...results.map((r) => r.maxJump.ratio)))})`, results.every((r) => r.maxJump.ratio <= 50));
-check('first event ≥ 300 s', results.every((r) => r.checks.firstEventAt === null || r.checks.firstEventAt >= 300));
+check('first event in [2:00, 3:00]', results.every((r) => r.checks.firstEventAt === null || (r.checks.firstEventAt >= 120 && r.checks.firstEventAt <= 180)));
+const eph = medOf((r) => r.eventsPerHour);
+check(`events in the first hour median in [8, 12] (${eph})`, eph >= 8 && eph <= 12);
+const shortest = Math.min(...Object.values(chRuns).flat());
+// challenge goals are tuned for the reference bot (cps ≤ 2.5); heavy clickers (cps 5) can blitz the click-driven ones
+if (args.cps <= 2.5) check(`no challenge completed in under 90 s (shortest ${isFinite(shortest) ? mmss(shortest) : '-'})`, !(shortest < 90));
+else console.log(`  info  shortest challenge run ${isFinite(shortest) ? mmss(shortest) : '-'} (90 s check only at cps ≤ 2.5)`);
 check('no two consecutive bad events', results.every((r) => !r.checks.twoBad));
 const G = results.reduce((a, r) => a + r.checks.good, 0), B = results.reduce((a, r) => a + r.checks.bad, 0);
 check(`good:bad ratio in [1.9, 2.6] (${G}:${B} = ${(G / Math.max(1, B)).toFixed(2)})`, B === 0 ? false : (G / B >= 1.9 && G / B <= 2.6));

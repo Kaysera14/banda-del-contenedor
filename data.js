@@ -25,12 +25,14 @@
 
     ACH_BONUS: 0.02,             // +2% all trash per achievement (additive)
 
-    TANGERINE: { base: 1e6, exponent: 2, boostPer: 0.05, boostSoftcap: 100 },   // gain = (runTotal/base)^(1/exponent)
-    GRAPE:     { base: 120, exponent: 3, trashBoostPer: 0.25, tangerineBoostPer: 0.1, boostSoftcap: 20 },
+    // gain = softcap((runTotal/base)^(1/exponent) × tangerineMult, feastSoftcap): above the cap the gain grows with the
+    // square root (so ∝ runTotal^(1/4)). Cap = softcap × basketMult^G(basket) × MONUMENT.feastCapMult^stage.
+    TANGERINE: { base: 1e6, exponent: 2, boostPer: 0.05, boostSoftcap: 100, softcap: 40 },
+    GRAPE:     { base: 15, exponent: 3, trashBoostPer: 0.25, tangerineBoostPer: 0.1, boostSoftcap: 20 },
 
     EVENTS: {
-      firstAt: 360,              // seconds of state.time for the first event
-      minInterval: 600, maxInterval: 1200,
+      firstAt: 150,              // seconds of state.time for the first event
+      minInterval: 240, maxInterval: 480,   // ≈ 9–10 events per hour (countdown pauses while a good event waits)
       claimWindow: 60,
       noseIntervalMult: 0.8, noseClaimBonus: 30,
       lossCapFraction: 0.25,     // never lose more than 25% of anything
@@ -44,7 +46,7 @@
     VISIBILITY: {                // UI unlock thresholds (engine exposes them via isUnlocked)
       researchTabLifetime: 100,  // lifetime trash
       feastTabRunTotal: 1e5,     // or feasts ≥ 1
-      harvestTabCycle: 50,       // tangerinesCycle, or harvests ≥ 1
+      harvestTabCycle: 10,       // tangerinesCycle, or harvests ≥ 1
       researchVisibleFraction: 0.25,
     },
 
@@ -135,6 +137,7 @@
   const GSHOP = [
     { id: 'must',        icon: '🍷', costs: [1, 3, 9, 27, 81], effect: { key: 'allMult',             value: 2 } },
     { id: 'bunch',       icon: '🍇', costs: [1, 4, 16, 64],    effect: { key: 'tangerineMult',       value: 2 } },
+    { id: 'basket',      icon: '🧺', costs: [2, 6, 20, 60],    effect: { key: 'feastCapMult',        value: 4 } },
     { id: 'heritage',    icon: '📜', costs: [2],               effect: { key: 'keepTshopAutomation', value: 1 } },
     { id: 'cellar',      icon: '🛢️', costs: [2, 8, 32],        effect: { key: 'startTangerines',     values: [10, 50, 250] } },
     { id: 'catcher',     icon: '🥅', costs: [3],               effect: { key: 'autoClaimEvents',     value: 1 } },
@@ -142,24 +145,26 @@
     { id: 'autoFeast',   icon: '🍽️', costs: [5],               effect: { key: 'autoFeast',           value: 1 } },
     { id: 'den',         icon: '🏚️', costs: [6, 20],           effect: { key: 'keepFraction',        values: [0.1, 0.2] } },
     { id: 'roots',       icon: '🌱', costs: [10],              effect: { key: 'keepResearchHarvest', value: 1 } },
+    { id: 'orchard',     icon: '🌳', costs: [25, 80, 250],     effect: { key: 'passiveTangerines',   values: [0.01, 0.02, 0.04] } },
   ];
 
   // ===================== CONFIG: long-term milestone =====================
   const MONUMENT = {
     id: 'goldenDumpster', icon: '🏆',
-    costs: [3, 10, 30, 75, 200, 400, 750, 1250, 2000, 3000],   // grapes per stage
+    costs: [3, 10, 25, 50, 90, 150, 240, 360, 520, 750],   // grapes per stage
     allMult: 2,            // per stage
     tangerineMult: 1.25,   // per stage
+    feastCapMult: 2,       // per stage: Feast softcap (CONFIG.TANGERINE.softcap) ×2
   };
 
   // ===================== CONFIG: challenges =====================
   const CHALLENGES = [
-    { id: 'strike',       icon: '✋', unlock: { stat: 'feasts', n: 1 },   goal: 5e5,   restrict: { noClickTrash: true },             startBonus: { opossum: 3 }, reward: { clickBaseMult: 2 } },
-    { id: 'diet',         icon: '🥗', unlock: { stat: 'feasts', n: 3 },   goal: 1.5e5,   restrict: { trashMult: 0.1 },                 startBonus: null,           reward: { allMult: 3 } },
-    { id: 'raccoonsOnly', icon: '🦝', unlock: { stat: 'feasts', n: 5 },   goal: 2.5e5, restrict: { noHire: ['opossum', 'skunk'] },   startBonus: null,           reward: { coatRaccoons: 2, coatMult: 2 } },
-    { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 1e7,   restrict: { noSecondary: true },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
-    { id: 'inflation',    icon: '📈', unlock: { stat: 'harvests', n: 1 }, goal: 1e8,   restrict: { growthAdd: 0.1 },                 startBonus: null,           reward: { growthAdd: -0.02 } },
-    { id: 'amnesia',      icon: '❓', unlock: { stat: 'harvests', n: 2 }, goal: 1e9,   restrict: { noResearch: true },               startBonus: null,           reward: { researchCostMult: 0.1, tangerineMult: 2 } },
+    { id: 'strike',       icon: '✋', unlock: { stat: 'feasts', n: 1 },   goal: 1.5e5, restrict: { noClickTrash: true },             startBonus: { opossum: 15 }, reward: { clickBaseMult: 2 } },
+    { id: 'diet',         icon: '🥗', unlock: { stat: 'feasts', n: 3 },   goal: 4e4,   restrict: { trashMult: 0.1 },                 startBonus: null,           reward: { allMult: 3 } },
+    { id: 'raccoonsOnly', icon: '🦝', unlock: { stat: 'feasts', n: 5 },   goal: 1e8,   restrict: { noHire: ['opossum', 'skunk'] },   startBonus: null,           reward: { coatRaccoons: 2, coatMult: 2 } },
+    { id: 'recycling',    icon: '♻️', unlock: { stat: 'feasts', n: 8 },   goal: 5e8,   restrict: { noSecondary: true },              startBonus: null,           reward: { recipeCostMult: 0.75, secondaryMult: 2 } },
+    { id: 'inflation',    icon: '📈', unlock: { stat: 'harvests', n: 1 }, goal: 1e9,   restrict: { growthAdd: 0.1 },                 startBonus: null,           reward: { growthAdd: -0.02 } },
+    { id: 'amnesia',      icon: '❓', unlock: { stat: 'harvests', n: 2 }, goal: 3e9,   restrict: { noResearch: true },               startBonus: null,           reward: { researchCostMult: 0.1, tangerineMult: 2 } },
   ];
 
   // ===================== CONFIG: events =====================

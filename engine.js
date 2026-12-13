@@ -23,6 +23,7 @@
       research: zeroMap(RESEARCH),
       skunk: { active: false, remaining: 0, cooldown: 0, count: 0 },
       tangerines: 0, tangerinesCycle: 0,
+      orchardAcc: 0,          // fractional tangerines from the Orchard (only whole ones are added to tangerines)
       tshop: zeroMap(TSHOP),
       grapes: 0,
       gshop: zeroMap(GSHOP),
@@ -100,9 +101,11 @@
 
   // ===================== derived values (§4.2) =====================
   // Unspent-currency boosts use a logarithmic softcap so the two layers cannot compound each other.
-  function tangerineBoost(s) { return 1 + CONFIG.TANGERINE.boostPer * softcapLog(s.tangerines, CONFIG.TANGERINE.boostSoftcap); }
-  function grapeTrashBoost(s) { return 1 + CONFIG.GRAPE.trashBoostPer * softcapLog(s.grapes, CONFIG.GRAPE.boostSoftcap); }
-  function grapeTangerineBoost(s) { return 1 + CONFIG.GRAPE.tangerineBoostPer * softcapLog(s.grapes, CONFIG.GRAPE.boostSoftcap); }
+  // They do not apply while a challenge is active (a challenge is a clean test of the run).
+  const inChallenge = (s) => !!(s.challenge && s.challenge.active);
+  function tangerineBoost(s) { return inChallenge(s) ? 1 : 1 + CONFIG.TANGERINE.boostPer * softcapLog(s.tangerines, CONFIG.TANGERINE.boostSoftcap); }
+  function grapeTrashBoost(s) { return inChallenge(s) ? 1 : 1 + CONFIG.GRAPE.trashBoostPer * softcapLog(s.grapes, CONFIG.GRAPE.boostSoftcap); }
+  function grapeTangerineBoost(s) { return inChallenge(s) ? 1 : 1 + CONFIG.GRAPE.tangerineBoostPer * softcapLog(s.grapes, CONFIG.GRAPE.boostSoftcap); }
   function achMult(s) { return 1 + CONFIG.ACH_BONUS * achCount(s); }
   function skunkMult(s) {
     return s.skunk.active ? 1 + CONFIG.SKUNK.trashPerSkunk * softcap(s.skunk.count, CONFIG.SKUNK.countSoftcap) : 1;
@@ -154,7 +157,8 @@
     return {
       clothesPerClick,
       clothes: s.crafted.coat * REC.coat.effect.clothesPerSec * bags * sm * skSec + autoClicksPerSec(s) * clothesPerClick,
-      paper: s.creatures.opossum * CRE.opossum.paperPerSec * Math.pow(rv('filing'), L(s, 'filing')) * sm * skSec,
+      paper: s.creatures.opossum * CRE.opossum.paperPerSec * Math.pow(rv('filing'), L(s, 'filing'))
+        * Math.pow(rv('flashlight'), L(s, 'flashlight')) * sm * skSec,   // the flashlight finds paper too
       glass: s.skunk.active ? CONFIG.SKUNK.glassPerSkunk * s.skunk.count * Math.pow(rv('magnifier'), L(s, 'magnifier')) * sm : 0,
     };
   }
@@ -445,14 +449,29 @@
   function tangerineMult(s) {
     return grapeTangerineBoost(s) * Math.pow(gv('bunch'), G(s, 'bunch')) * Math.pow(MONUMENT.tangerineMult, s.monument) * rc(s, 'tangerineMult');
   }
-  function feastGain(s) {
-    const C = CONFIG.TANGERINE;
-    return Math.floor(Math.pow(s.runTotal / C.base, 1 / C.exponent) * tangerineMult(s) + 1e-9);
+  // Feast softcap: above it the gain grows with the square root. Raised by Basket levels and Golden Dumpster stages.
+  function feastSoftcap(s) {
+    return CONFIG.TANGERINE.softcap * Math.pow(gv('basket'), G(s, 'basket')) * Math.pow(MONUMENT.feastCapMult, s.monument);
   }
+  function feastGainRaw(s) {
+    const C = CONFIG.TANGERINE;
+    return Math.pow(s.runTotal / C.base, 1 / C.exponent) * tangerineMult(s);
+  }
+  function feastGain(s) { return Math.floor(softcap(feastGainRaw(s), feastSoftcap(s)) + 1e-9); }
   function nextTangerineAt(s) {
-    const C = CONFIG.TANGERINE;
-    return C.base * Math.pow((feastGain(s) + 1) / tangerineMult(s), C.exponent);
+    const C = CONFIG.TANGERINE, cap = feastSoftcap(s), y = feastGain(s) + 1;
+    const raw = y <= cap ? y : y * y / cap;   // inverse of softcap(x, cap)
+    return C.base * Math.pow(raw / tangerineMult(s), C.exponent);
   }
+  // Orchard: passive tangerines per second = fraction × current feastGain (not during challenges).
+  function orchardRate(s) {
+    const l = G(s, 'orchard');
+    if (l < 1 || inChallenge(s)) return 0;
+    return GS.orchard.effect.values[l - 1] * feastGain(s);
+  }
+  function addTangerines(s, n) { s.tangerines += n; s.tangerinesCycle += n; s.stats.tangerinesEarned += n; }
+  // Prestige gains are computed as if no challenge were active ("normal" gain: boosts on).
+  const noChallenge = (s) => Object.assign({}, s, { challenge: { active: null, done: s.challenge.done } });
   function canFeast(s) { return feastGain(s) >= 1; }
   function resetRun(s, kind) {
     const keepIdx = kind === 'feast' ? G(s, 'den') : 0;
@@ -472,13 +491,10 @@
     s.skunk = { active: false, remaining: 0, cooldown: 0, count: 0 };
   }
   function doFeast(s, opts = {}) {
-    const gain = feastGain(s);
+    const gain = feastGain(noChallenge(s));
     if (!opts.force && gain < 1) return 0;
     s.challenge.active = null;
-    if (gain >= 1) {
-      s.tangerines += gain; s.tangerinesCycle += gain;
-      s.stats.tangerinesEarned += gain; s.stats.feasts++;
-    }
+    if (gain >= 1) { addTangerines(s, gain); s.stats.feasts++; }
     resetRun(s, 'feast');
     return gain;
   }
@@ -489,7 +505,7 @@
   function nextGrapeAt(s) { return CONFIG.GRAPE.base * Math.pow(harvestGain(s) + 1, CONFIG.GRAPE.exponent); }
   function canHarvest(s) { return harvestGain(s) >= 1; }
   function doHarvest(s) {
-    const gain = harvestGain(s);
+    const gain = harvestGain(noChallenge(s));
     if (gain < 1) return 0;
     s.challenge.active = null;
     s.grapes += gain; s.stats.grapesEarned += gain; s.stats.harvests++;
@@ -497,7 +513,7 @@
     for (const it of TSHOP) if (!(keepAuto && it.category === 'automation')) s.tshop[it.id] = 0;
     const cl = G(s, 'cellar');
     s.tangerines = cl > 0 ? GS.cellar.effect.values[cl - 1] : 0;
-    s.tangerinesCycle = 0;
+    s.tangerinesCycle = 0; s.orchardAcc = 0;
     resetRun(s, 'harvest');
     return gain;
   }
@@ -600,6 +616,13 @@
     const pr = passiveRate(s), cv = clickValue(s), ac = autoClicksPerSec(s), r = rates(s);
     gainTrash(s, pr * dt + cv * ac * dt);
     s.clothes += r.clothes * dt; s.paper += r.paper * dt; s.glass += r.glass * dt;
+    // 4b. orchard: passive tangerines, whole ones only
+    const orc = orchardRate(s);
+    if (orc > 0) {
+      s.orchardAcc += orc * dt;
+      const whole = Math.floor(s.orchardAcc + 1e-9);
+      if (whole >= 1) { s.orchardAcc = Math.max(0, s.orchardAcc - whole); addTangerines(s, whole); }
+    }
     // 5. events
     const ev = s.events;
     if (ev.pending) {
@@ -638,8 +661,10 @@
     // 6. challenge
     const a = s.challenge.active;
     if (a && CH[a] && s.runTotal >= CH[a].goal) {
+      // completing a challenge ends the run with an automatic Feast (normal gain, reward already active)
       s.challenge.done[a] = true; s.challenge.active = null;
-      notices.push({ type: 'challengeDone', id: a });
+      const gain = doFeast(s, { force: true });
+      notices.push({ type: 'challengeDone', id: a, data: { gain } });
     }
     // 7. automation
     for (const n of runAutomation(s)) notices.push(n);
@@ -789,7 +814,7 @@
     skunkDuration, skunkCooldown, canActivateSkunks, activateSkunks,
     tick, rollEvent, applyEvent, claimEvent, dismissEvent,
     challengeUnlocked, startChallenge, abandonChallenge, challengeProgress,
-    feastGain, nextTangerineAt, canFeast, doFeast, harvestGain, nextGrapeAt, canHarvest, doHarvest,
+    feastGain, feastSoftcap, orchardRate, nextTangerineAt, canFeast, doFeast, harvestGain, nextGrapeAt, canHarvest, doHarvest,
     tshopCost, gshopCost, buyTshop, buyGshop, monumentCost, buyMonument,
     checkAchievements, runAutomation, offlineProgress, serialize, deserialize, nextGoal, fmt, fmtTime,
   };

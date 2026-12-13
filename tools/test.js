@@ -19,7 +19,7 @@ const fresh = () => E.newState();
 // ---------------------------------------------------------------- data
 test('data tables', () => {
   ok(DATA.CREATURES.length === 3 && DATA.RECIPES.length === 6 && DATA.RESEARCH.length === 12, 'table sizes 1');
-  ok(DATA.TSHOP.length === 15 && DATA.GSHOP.length === 9 && DATA.CHALLENGES.length === 6, 'table sizes 2');
+  ok(DATA.TSHOP.length === 15 && DATA.GSHOP.length === 11 && DATA.CHALLENGES.length === 6, 'table sizes 2');
   ok(DATA.EVENTS.length === 12 && DATA.ACHIEVEMENTS.length === 33 && DATA.QOL.length === 7, 'table sizes 3');
   const good = DATA.EVENTS.filter((e) => e.kind === 'good').reduce((a, e) => a + e.weight, 0);
   const bad = DATA.EVENTS.filter((e) => e.kind === 'bad').reduce((a, e) => a + e.weight, 0);
@@ -131,19 +131,60 @@ test('feast gain formula', () => {
   s.runTotal = 2.5e7; ok(E.feastGain(s) === 5, '25M → 5');
   s.runTotal = 1e8; ok(E.feastGain(s) === 10, '100M → 10');
   s.runTotal = 1e9; ok(E.feastGain(s) === 31, '1e9 → 31');
+  // softcap above CONFIG.TANGERINE.softcap (40): square root
+  ok(E.feastSoftcap(s) === 40, 'base feast softcap 40');
+  s.runTotal = 1e10; ok(E.feastGain(s) === Math.floor(40 * Math.sqrt(100 / 40)), '1e10 → 63 (softcapped from 100)');
+  s.runTotal = 1e14; ok(E.feastGain(s) === Math.floor(40 * Math.sqrt(1e4 / 40)), '1e14 → 632 instead of 10,000');
   s.runTotal = 1e6; near(E.nextTangerineAt(s), 4e6, 'nextTangerineAt');
   s.gshop.bunch = 1; ok(E.feastGain(s) === 2, 'bunch x2');
 });
 
+test('feast softcap raised by basket and monument; nextTangerineAt exact', () => {
+  const s = fresh();
+  s.gshop.basket = 2; ok(E.feastSoftcap(s) === 40 * 16, 'basket x4 per level');
+  s.monument = 3; ok(E.feastSoftcap(s) === 40 * 16 * 8, 'monument x2 per stage');
+  const c = fresh(); c.runTotal = 1e14; const g0 = E.feastGain(c);
+  c.gshop.basket = 1; ok(E.feastGain(c) > g0, 'higher cap → more tangerines');
+  for (const setup of [(x) => {}, (x) => { x.gshop.bunch = 2; }, (x) => { x.gshop.basket = 1; x.grapes = 7; }, (x) => { x.monument = 2; }]) {
+    for (const rt of [0, 5e5, 3e6, 1e9, 2e10, 1e13, 5e16]) {
+      const t = fresh(); setup(t); t.runTotal = rt;
+      const g = E.feastGain(t), at = E.nextTangerineAt(t);
+      ok(at > rt, `nextTangerineAt above current (${rt})`);
+      t.runTotal = at * (1 + 1e-9); ok(E.feastGain(t) === g + 1, `gain +1 at nextTangerineAt (${rt})`);
+      t.runTotal = at * (1 - 1e-6); ok(E.feastGain(t) === g, `gain unchanged just below (${rt})`);
+    }
+  }
+});
+
+test('orchard: passive tangerines', () => {
+  const s = fresh(); s.runTotal = 1e8;   // feastGain 10
+  ok(E.orchardRate(s) === 0, 'no orchard → 0');
+  s.gshop.orchard = 1; near(E.orchardRate(s), 0.1, '1% of feastGain per second');
+  s.gshop.orchard = 3; near(E.orchardRate(s), 0.4, '4% at level 3');
+  s.gshop.orchard = 1;
+  for (let i = 0; i < 25; i++) E.tick(s, 1, () => 0.5);
+  ok(s.tangerines === 2 && Number.isInteger(s.tangerines), 'whole tangerines only (2 after 25 s at 0.1/s)');
+  near(s.orchardAcc, 0.5, 'fraction kept in orchardAcc', 1e-6);
+  ok(s.tangerinesCycle === 2 && s.stats.tangerinesEarned === 2 && s.stats.feasts === 0, 'counts toward cycle and stats, not feasts');
+  ok(s.runTotal >= 1e8, 'no reset');
+  const c = fresh(); c.stats.feasts = 1; c.gshop.orchard = 3; c.runTotal = 1e8;
+  E.startChallenge(c, 'strike'); c.runTotal = 1e5;
+  ok(E.orchardRate(c) === 0, 'not during challenges');
+  for (let i = 0; i < 20; i++) E.tick(c, 1, () => 0.5);
+  ok(c.orchardAcc === 0, 'nothing accumulates in a challenge');
+  const h = fresh(); h.tangerinesCycle = 1e3; h.orchardAcc = 0.7; E.doHarvest(h); ok(h.orchardAcc === 0, 'harvest clears orchardAcc');
+});
+
 test('harvest gain formula', () => {
   const s = fresh();
-  s.tangerinesCycle = 119; ok(E.harvestGain(s) === 0, '119 → 0');
-  s.tangerinesCycle = 120; ok(E.harvestGain(s) === 1, '120 → 1');
-  s.tangerinesCycle = 960; ok(E.harvestGain(s) === 2, '960 → 2');
-  s.tangerinesCycle = 3240; ok(E.harvestGain(s) === 3, '3,240 → 3');
-  s.tangerinesCycle = 120000; ok(E.harvestGain(s) === 10, '120,000 → 10');
-  s.tangerinesCycle = 119; s.runTotal = 1e6; ok(E.harvestGain(s) === 1, 'pending feast gain counts');
-  s.tangerinesCycle = 120; s.runTotal = 0; ok(E.nextGrapeAt(s) === 960, 'nextGrapeAt');
+  ok(CONFIG.GRAPE.base === 15, 'grape base 15');
+  s.tangerinesCycle = 14; ok(E.harvestGain(s) === 0, '14 → 0');
+  s.tangerinesCycle = 15; ok(E.harvestGain(s) === 1, '15 → 1');
+  s.tangerinesCycle = 120; ok(E.harvestGain(s) === 2, '120 → 2');
+  s.tangerinesCycle = 405; ok(E.harvestGain(s) === 3, '405 → 3');
+  s.tangerinesCycle = 15000; ok(E.harvestGain(s) === 10, '15,000 → 10');
+  s.tangerinesCycle = 14; s.runTotal = 1e6; ok(E.harvestGain(s) === 1, 'pending feast gain counts');
+  s.tangerinesCycle = 15; s.runTotal = 0; ok(E.nextGrapeAt(s) === 120, 'nextGrapeAt');
 });
 
 test('feast reset & keeps', () => {
@@ -175,7 +216,7 @@ test('feast reset & keeps', () => {
 
 test('harvest reset & keeps', () => {
   const s = fresh();
-  s.tangerinesCycle = 960; s.tangerines = 300; s.runTotal = 1e5; s.research.map = 3;
+  s.tangerinesCycle = 120; s.tangerines = 300; s.runTotal = 1e5; s.research.map = 3;
   s.tshop.paws = 3; s.tshop.alarm = 1; s.tshop.memory = 1; s.tshop.family = 1;
   s.creatures.raccoon = 50; s.gshop.den = 2; s.crafted.coat = 5;
   s.challenge.done.strike = true;
@@ -188,7 +229,7 @@ test('harvest reset & keeps', () => {
   ok(s.challenge.done.strike, 'challenges kept');
   ok(s.stats.feasts === 0 && s.stats.tangerinesEarned === 0, 'pending feast not awarded');
   const k = fresh();
-  k.tangerinesCycle = 120; k.research.map = 3; k.tshop.alarm = 1; k.tshop.paws = 2; k.tshop.workshop = 1;
+  k.tangerinesCycle = 15; k.research.map = 3; k.tshop.alarm = 1; k.tshop.paws = 2; k.tshop.workshop = 1;
   k.gshop.heritage = 1; k.gshop.roots = 1; k.gshop.cellar = 2;
   E.doHarvest(k);
   ok(k.tshop.alarm === 1 && k.tshop.workshop === 1 && k.tshop.paws === 0, 'heritage keeps automation only');
@@ -212,6 +253,20 @@ test('unspent-currency boosts', () => {
   near(E.grapeTangerineBoost(s), 1 + 0.1 * 40, 'grape tangerine softcap (log above 20)');
   s.grapes = 0; s.ach = { firstRummage: true, clicks100: true };
   near(E.allMult(s) / base, 1.04, 'achievements +2% each');
+  // no unspent-currency boost while a challenge is active
+  const c = fresh(); c.tangerines = 100; c.grapes = 20;
+  ok(E.tangerineBoost(c) > 1 && E.grapeTrashBoost(c) > 1 && E.grapeTangerineBoost(c) > 1, 'boosts on outside challenges');
+  c.challenge.active = 'strike';
+  ok(E.tangerineBoost(c) === 1 && E.grapeTrashBoost(c) === 1 && E.grapeTangerineBoost(c) === 1, 'boosts off during a challenge');
+  near(E.allMult(c), E.allMult(fresh()), 'allMult without unspent boosts in a challenge');
+});
+
+test('flashlight boosts opossum paper', () => {
+  const s = fresh(); s.creatures.opossum = 10;
+  const p0 = E.rates(s).paper, t0 = E.passiveRate(s);
+  s.research.flashlight = 2;
+  near(E.rates(s).paper / p0, 2.25, 'paper ×1.5 per level');
+  near(E.passiveRate(s) / t0, 2.25, 'trash ×1.5 per level');
 });
 
 // ---------------------------------------------------------------- events
@@ -234,10 +289,31 @@ test('first event at configured time and always good', () => {
   }
   const s = fresh(); s.time = 100;
   ok(E.rollEvent(s, () => 0) === null, 'rollEvent null before firstAt');
-  // with dt = 0.1 the event still fires at ~360 s
+  // with dt = 0.1 the event still fires right after firstAt
   const t = fresh();
-  for (let i = 0; i < 3700; i++) E.tick(t, 0.1, () => 0.5);
-  ok(t.stats.eventsSeen === 1, 'event fires with dt 0.1 near 360 s');
+  for (let i = 0; i < (CONFIG.EVENTS.firstAt + 10) * 10; i++) E.tick(t, 0.1, () => 0.5);
+  ok(t.stats.eventsSeen === 1, 'event fires with dt 0.1 near firstAt');
+  ok(CONFIG.EVENTS.firstAt >= 120 && CONFIG.EVENTS.firstAt <= 180, 'first event between 2 and 3 min');
+});
+
+test('event frequency and timer independence', () => {
+  const E2 = CONFIG.EVENTS;
+  ok(E2.minInterval >= 240 && E2.maxInterval <= 480, 'interval 4–8 min');
+  // events per hour with instant claims: ≈ 3600 / mean interval
+  const s = fresh(); let n = 0;
+  let x = 7; const rng = () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; };
+  for (let i = 0; i < 36000; i++) { for (const m of E.tick(s, 1, rng)) if (m.type === 'event') n++; if (s.events.pending) E.claimEvent(s); }
+  ok(n / 10 >= 8 && n / 10 <= 12, `8–12 events per hour (${n / 10})`);
+  // nextIn after a roll is drawn from [min, max] × 0.8^nose
+  const r = fresh(); r.time = 1000; r.events.nextIn = 0.5;
+  E.tick(r, 1, () => 0.999); ok(r.events.nextIn <= E2.maxInterval && r.events.nextIn >= E2.minInterval, 'interval range');
+  const k = fresh(); k.time = 1000; k.events.nextIn = 0.5; k.tshop.nose = 1;
+  E.tick(k, 1, () => 0); near(k.events.nextIn, E2.minInterval * 0.8, 'nose shortens interval');
+  // Feast, Harvest, challenge start and challenge completion never touch the countdown
+  const f = fresh(); f.runTotal = 4e6; f.events.nextIn = 77; E.doFeast(f); ok(f.events.nextIn === 77, 'feast keeps timer');
+  f.tangerinesCycle = 1e4; E.doHarvest(f); ok(f.events.nextIn === 77, 'harvest keeps timer');
+  f.stats.feasts = 1; E.startChallenge(f, 'strike'); ok(f.events.nextIn === 77, 'challenge start keeps timer');
+  E.gainTrash(f, 1e9); E.tick(f, 1, () => 0.5); ok(f.challenge.done.strike && f.events.nextIn === 76, 'challenge completion keeps timer');
 });
 
 test('never two bad in a row', () => {
@@ -365,17 +441,26 @@ test('challenge start / complete / abandon', () => {
   ok(E.startChallenge(s, 'strike'), 'start strike');
   ok(s.tangerines === 2 && s.stats.feasts === 2, 'start does a feast first (awards tangerines)');
   ok(s.runTotal === 0 && s.creatures.raccoon === 1, 'run reset');
-  ok(s.challenge.active === 'strike' && s.creatures.opossum === 3, 'active + start bonus');
+  ok(s.challenge.active === 'strike' && s.creatures.opossum === 15, 'active + start bonus');
   ok(E.clickValue(s) === 0, 'strike: no click trash');
   const c0 = s.clothes; E.click(s); ok(s.clothes > c0, 'strike: clicks still give clothes');
   ok(!E.startChallenge(s, 'strike'), 'only one at a time');
-  ok(E.challengeProgress(s).goal === 5e5, 'progress');
-  E.gainTrash(s, 5e5);
+  ok(E.challengeProgress(s).goal === DATA.CHALLENGES[0].goal, 'progress');
+  s.tangerines = 0; s.creatures.raccoon = 40; s.research.gloves = 2;
+  E.gainTrash(s, 9e6);   // goal reached; feastGain(normal) = 3
+  const feastsBefore = s.stats.feasts, earnedBefore = s.stats.tangerinesEarned;
   const ns = E.tick(s, 0.1, () => 0.5);
-  ok(ns.some((x) => x.type === 'challengeDone' && x.id === 'strike'), 'completion notice');
+  const dn = ns.find((x) => x.type === 'challengeDone' && x.id === 'strike');
+  ok(dn && dn.data && dn.data.gain === 3, 'completion notice with Feast gain');
   ok(s.challenge.done.strike && s.challenge.active === null, 'done, restriction lifted');
-  ok(s.runTotal >= 5e5, 'run continues');
+  ok(s.tangerines === 3 && s.stats.feasts === feastsBefore + 1 && s.stats.tangerinesEarned === earnedBefore + 3, 'completion awards a normal Feast');
+  ok(s.runTotal === 0 && s.creatures.raccoon === 1 && s.research.gloves === 0, 'completion resets the run (challenge purchases lost)');
   ok(E.clickValue(s) > 0, 'click restored');
+  // completion below 1 tangerine: run still resets, no Feast counted
+  const lo = fresh(); lo.stats.feasts = 3; E.startChallenge(lo, 'diet'); lo.creatures.raccoon = 9;
+  E.gainTrash(lo, DATA.CHALLENGES[1].goal);
+  const ln = E.tick(lo, 0.1, () => 0.5).find((x) => x.type === 'challengeDone');
+  ok(ln && ln.data.gain === 0 && lo.stats.feasts === 3 && lo.creatures.raccoon === 1 && lo.challenge.done.diet, 'zero-gain completion resets only');
   const t = fresh(); t.creatures.raccoon = 1;
   t.challenge.done.strike = true;
   near(E.clickValue(t), 2 * E.allMult(t), 'strike reward base click x2');
@@ -384,6 +469,10 @@ test('challenge start / complete / abandon', () => {
   const z = fresh(); z.stats.feasts = 3; z.runTotal = 100; z.creatures.raccoon = 9;
   ok(E.startChallenge(z, 'diet') && z.stats.feasts === 3 && z.tangerines === 0 && z.creatures.raccoon === 1, 'forced feast with 0 gain resets only');
   near(E.allMult(z) / E.allMult(fresh()), 0.1, 'diet trashMult');
+  // a manual Feast that abandons a challenge pays the normal (boosted) gain
+  const m = fresh(); m.stats.feasts = 1; m.grapes = 20; E.startChallenge(m, 'strike'); m.runTotal = 4e6;
+  const normal = E.feastGain(Object.assign({}, m, { challenge: { active: null, done: m.challenge.done } }));
+  ok(normal > E.feastGain(m) && E.doFeast(m) === normal, 'feast during a challenge pays the normal gain');
   E.abandonChallenge(z);
   ok(z.challenge.active === null && !z.challenge.done.diet, 'abandon: no reward');
   // feast during challenge abandons it
@@ -453,6 +542,11 @@ test('save round-trip', () => {
   ok(partial.trash === 50 && partial.creatures.raccoon === 4 && partial.creatures.opossum === 0, 'missing fields default');
   ok(!('bogus' in partial) && partial.stats.clicks === 0, 'unknown dropped, bad numbers default');
   ok(E.deserialize(JSON.stringify({ v: 1, trash: null })).trash === 0, 'null → default');
+  // old save without the new fields (orchardAcc, gshop.basket/orchard)
+  const old = JSON.parse(str); delete old.orchardAcc; delete old.gshop.basket; delete old.gshop.orchard;
+  const o = E.deserialize(JSON.stringify(old));
+  ok(o.orchardAcc === 0 && o.gshop.basket === 0 && o.gshop.orchard === 0 && o.gshop.must === 1, 'old save migrates new fields to defaults');
+  ok(E.feastSoftcap(o) === CONFIG.TANGERINE.softcap && E.orchardRate(o) === 0, 'old save works with new functions');
 });
 
 // ---------------------------------------------------------------- offline
@@ -487,7 +581,7 @@ test('nextGoal & fmt', () => {
   s.runTotal = 2e5; s.creatures.opossum = 10;
   g = E.nextGoal(s); ok(g.key === 'goal.firstTangerine' && g.target === 1e6 && g.eta > 0, 'first tangerine goal');
   s.stats.feasts = 1; s.tangerinesCycle = 50;
-  g = E.nextGoal(s); ok(g.key === 'goal.firstGrape' && g.target === 120 && g.eta === null, 'grape goal');
+  g = E.nextGoal(s); ok(g.key === 'goal.firstGrape' && g.target === CONFIG.GRAPE.base && g.eta === null, 'grape goal');
   s.stats.harvests = 1; s.grapes = 1;
   g = E.nextGoal(s); ok(g.key === 'goal.monument' && g.target === 3 && g.params.stage === 1, 'monument goal');
   ok(E.fmt(5.5) === '5.5' && E.fmt(999) === '999' && E.fmt(1500) === '1.50K' && E.fmt(250.3e6) === '250.3M', 'fmt suffix');

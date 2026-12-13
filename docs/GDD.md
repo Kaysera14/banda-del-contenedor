@@ -25,7 +25,7 @@ click dumpster ──► trash (+ old clothes per click)
      run trash total ≥ 1M ─► FEAST ─► tangerines (unspent tangerines boost trash; spend in Tangerine shop)
                  │
                  ▼
-     tangerines earned this cycle ≥ 120 ─► HARVEST ─► grapes (unspent grapes boost trash and tangerine gain; Grape shop; Golden Dumpster)
+     tangerines earned this cycle ≥ 15 ─► HARVEST ─► grapes (unspent grapes boost trash and tangerine gain; Grape shop; Golden Dumpster)
 ```
 
 Side systems: random events (§8), challenges (§9), achievements (§11), goal bar (§13).
@@ -98,7 +98,7 @@ Cost of next level: `ceil(baseCost × growth^level × researchCostMult)` (`resea
 | id | ES / EN | Icon | baseCost | growth | cap | Prereq | Effect per level |
 |---|---|---|---|---|---|---|---|
 | `gloves` | Guantes de fregar / Rubber Gloves | 🧤 | 150 | 12 | 5 | — | Click ×1.5 |
-| `flashlight` | Linterna / Flashlight | 🔦 | 450 | 12 | 5 | opossum ≥ 1 | Opossum production ×1.5 |
+| `flashlight` | Linterna / Flashlight | 🔦 | 450 | 12 | 5 | opossum ≥ 1 | Opossum production (trash and dirty paper) ×1.5 |
 | `bags` | Bolsas de tela / Tote Bags | 👜 | 300 | 15 | 4 | — | Clothes ×2 |
 | `filing` | Archivador / Filing Cabinet | 🗄️ | 750 | 15 | 4 | opossum ≥ 1 | Paper ×2 |
 | `magnifier` | Lupa / Magnifying Glass | 🔍 | 3,000 | 15 | 4 | skunk ≥ 1 | Glass ×2 |
@@ -112,8 +112,8 @@ Cost of next level: `ceil(baseCost × growth^level × researchCostMult)` (`resea
 
 ## 8. Random events
 
-- **Timing:** the first event fires at **6:00** of total game time (never before minute 5). Then every **uniform(600, 1200) s** × 0.8^(*Keen nose* level). Events never fire during offline catch-up.
-- **The very first event is always good** (state starts with `lastKind = 'bad'`). **Never two bad events in a row:** after a bad event, only good events are eligible. Weights: good total 60, bad total 56 (14 each). Because a bad event is always followed by a good one, the observed ratio is ≈ **2.2:1** good:bad (sim: 78:33 over 10 seeds × 150 min).
+- **Timing:** the first event fires at **2:30** of total game time. Then every **uniform(240, 480) s** × 0.8^(*Keen nose* level) — about 9–10 events per hour (sim: 10 in the first hour). The countdown runs on total game time: Feasts, Harvests and starting/completing a challenge never reset or delay it (it only pauses while a good event card is waiting). Events never fire during offline catch-up.
+- **The very first event is always good** (state starts with `lastKind = 'bad'`). **Never two bad events in a row:** after a bad event, only good events are eligible. Weights: good total 60, bad total 56 (14 each). Because a bad event is always followed by a good one, the observed ratio is ≈ **2.2:1** good:bad (sim: 753:358 = 2.1:1 over 10 seeds × 8 h).
 - **Good events** appear as a clickable card ("¡Recoger!" / "Grab it!") that waits **60 s** (+30 s per *Keen nose* level). Unclaimed → lost. *Event catcher* (grape item) auto-claims. While a good event is waiting, no new event is rolled.
 - **Bad events** apply immediately and show a card (click to dismiss) with what was lost / the debuff bar.
 - **Protection rules:** losses are always a fraction of what you have, capped at **25%**; a creature type is never reduced to 0 and never touched below 4 units; fixed-loss events (`storm`, `animalControl`) require at least 1 Feast ever. Timed effects show a chip with a shrinking duration bar.
@@ -141,18 +141,21 @@ Effects with the same id refresh their duration (no stacking); different effects
 
 - Tab **Retos / Challenges** appears after the first Feast. One challenge at a time.
 - **Start** = performs a Feast (awarding tangerines if gain ≥ 1) and then applies the restriction to the new run. The UI shows the pending tangerines in the confirm dialog.
-- **Complete** = the run total reaches the goal → reward granted forever, the restriction is lifted **immediately** and the run continues normally.
+- **Complete** = the run total reaches the goal → reward granted forever and the run **ends with an automatic Feast**: the normal Feast gain for that run is awarded (0 if below 1 🍊) and the run resets, so everything bought during the challenge is lost. Toast "challenge complete (+N 🍊)".
+- **No unspent boosts:** while a challenge is active the unspent-tangerine and unspent-grape boosts (trash and tangerine gain) are ×1. Permanent upgrades (shops, monument, achievements, challenge rewards) still apply.
 - **Abandon** = restriction lifted, no reset, no reward. Feast or Harvest during a challenge abandons it.
 - Rewards are permanent (survive every reset).
 
 | # | id | ES / EN | Unlock | Restriction | Goal (run total) | Reward |
 |---|---|---|---|---|---|---|
-| 1 | `strike` | Huelga de patas / Paw Strike | 1 Feast | Clicks (manual and auto) give **no trash** (they still give clothes). Start with 3 free opossums. Only passive income | 5e5 | **Base click ×2** ("+100% base click gain") |
-| 2 | `diet` | Dieta estricta / Strict Diet | 3 Feasts | All trash gains ×0.1 (−90%) | 1.5e5 | All trash ×3 |
-| 3 | `raccoonsOnly` | Solo mapaches / Raccoons Only | 5 Feasts | Cannot hire opossums or skunks | 2.5e5 | Coat needs 2 raccoons instead of 3 and produces ×2 |
-| 4 | `recycling` | Semana del Reciclaje / Recycling Week | 8 Feasts | No clothes, paper or glass at all (no recipes) | 1e7 | Recipe trash-type costs ×0.75 and secondary yields ×2 |
-| 5 | `inflation` | Inflación vecinal / Neighbourhood Inflation | 1 Harvest | Creature cost growth +0.10 | 1e8 | Creature cost growth −0.02 |
-| 6 | `amnesia` | Amnesia / Amnesia | 2 Harvests | No research (kept levels count as 0) | 1e9 | Research costs ×0.1 and tangerine gain ×2 |
+| 1 | `strike` | Huelga de patas / Paw Strike | 1 Feast | Clicks (manual and auto) give **no trash** (they still give clothes). Start with 15 free opossums. Only passive income | 1.5e5 | **Base click ×2** ("+100% base click gain") |
+| 2 | `diet` | Dieta estricta / Strict Diet | 3 Feasts | All trash gains ×0.1 (−90%) | 4e4 | All trash ×3 |
+| 3 | `raccoonsOnly` | Solo mapaches / Raccoons Only | 5 Feasts | Cannot hire opossums or skunks | 1e8 | Coat needs 2 raccoons instead of 3 and produces ×2 |
+| 4 | `recycling` | Semana del Reciclaje / Recycling Week | 8 Feasts | No clothes, paper or glass at all (no recipes) | 5e8 | Recipe trash-type costs ×0.75 and secondary yields ×2 |
+| 5 | `inflation` | Inflación vecinal / Neighbourhood Inflation | 1 Harvest | Creature cost growth +0.10 | 1e9 | Creature cost growth −0.02 |
+| 6 | `amnesia` | Amnesia / Amnesia | 2 Harvests | No research (kept levels count as 0) | 3e9 | Research costs ×0.1 and tangerine gain ×2 |
+
+Goals are tuned so that, started at the moment the reference bot (2.5 clicks/s) unlocks them, every challenge takes at least ~1.5 min (sim medians: 10, 6, 7, 6, 8, 10 min). Very fast clickers can still blitz Raccoons Only / Recycling Week.
 
 ## 10. Prestige layers
 
@@ -160,9 +163,11 @@ Helpers: `softcap(x, c) = x ≤ c ? x : c × sqrt(x / c)` (skunks); `softcapLog(
 
 ### 10.1 Layer 1 — Feast (Festín) → Tangerines 🍊
 
-- **Gain:** `floor( sqrt(runTotal / 1e6) × tangerineMult )`. With mult 1: 1M → 1, 4M → 2, 9M → 3, 25M → 5, 100M → 10, 1e9 → 31.
+- **Gain:** `floor( softcap( sqrt(runTotal / 1e6) × tangerineMult, feastCap ) )`. With mult 1: 1M → 1, 4M → 2, 9M → 3, 25M → 5, 100M → 10, 1e9 → 31, 1e10 → 63 (softcapped from 100), 1e14 → 632 (instead of 10,000).
   `tangerineMult` = (1 + 0.1 × softcapLog(grapes, 20)) × 2^Bunch × 1.25^monumentStage × (2 if *Amnesia* done).
-- **Next tangerine at:** runTotal = 1e6 × ((gain + 1) / tangerineMult)^2.
+  **Feast softcap** `feastCap` = 40 × 4^Basket × 2^monumentStage: above it the gain only grows with the square root (≈ runTotal^¼), so a bigger run still pays but tangerines no longer scale almost without limit. The cap rises with the grape item *Basket* and with every Golden Dumpster stage.
+- **Next tangerine at:** runTotal = 1e6 × (r / tangerineMult)^2 with y = gain + 1 and r = y if y ≤ cap, else y² / cap.
+- A Feast that abandons a challenge (and the automatic Feast on completion) pays the normal gain, as if no challenge were active.
 - **Available** when gain ≥ 1. Shows "+N 🍊 (next at X)".
 - **Resets:** trash, clothes, paper, glass, run total, run time, creatures (to 1 raccoon + Big family bonus), crafted items, research (unless *Raccoon memory*), skunk patrol state, active challenge. Den keeps 10/20% of creatures and crafted items.
 - **Keeps:** tangerines, tangerine shop, everything grape-layer, achievements, stats, events timer and active event effects, completed challenges.
@@ -170,10 +175,10 @@ Helpers: `softcap(x, c) = x ≤ c ? x : c × sqrt(x / c)` (skunks); `softcapLog(
 
 ### 10.2 Layer 2 — Harvest (Vendimia) → Grapes 🍇
 
-- **Gain:** `floor( cbrt( (tangerinesCycle + pendingFeastGain) / 120 ) )`. `tangerinesCycle` = tangerines earned by Feasts since the last Harvest (spent ones included; Cellar starting tangerines excluded). The pending Feast gain is included so the player never needs to Feast first. 120 → 1, 960 → 2, 3,240 → 3, 120,000 → 10.
-- **Next grape at:** cycle = 120 × (gain + 1)³.
-- **Tab visible** when tangerinesCycle ≥ 50 or Harvests ≥ 1. Available when gain ≥ 1.
-- **Resets:** everything a Feast resets + tangerines (to Cellar amount), tangerinesCycle, tangerine shop (automation items kept with *Heritage*), research (unless *Roots*).
+- **Gain:** `floor( cbrt( (tangerinesCycle + pendingFeastGain) / 15 ) )`. `tangerinesCycle` = tangerines earned by Feasts and the Orchard since the last Harvest (spent ones included; Cellar starting tangerines excluded). The pending Feast gain is included so the player never needs to Feast first. 15 → 1, 120 → 2, 405 → 3, 15,000 → 10.
+- **Next grape at:** cycle = 15 × (gain + 1)³.
+- **Tab visible** when tangerinesCycle ≥ 10 or Harvests ≥ 1. Available when gain ≥ 1.
+- **Resets:** everything a Feast resets + tangerines (to Cellar amount), tangerinesCycle (and the Orchard's fractional remainder), tangerine shop (automation items kept with *Heritage*), research (unless *Roots*).
 - **Keeps:** grapes, grape shop, monument, achievements, stats, completed challenges.
 - **Unspent boost:** all trash ×(1 + 0.25 × softcapLog(grapes, 20)) and tangerine gain ×(1 + 0.1 × softcapLog(grapes, 20)). 4 grapes = ×2 trash / ×1.4 tangerines; 20 = ×6 / ×3; 1,000 = ×25.6 / ×10.8.
 
@@ -205,6 +210,7 @@ Helpers: `softcap(x, c) = x ≤ c ? x : c × sqrt(x / c)` (skunks); `softcapLog(
 |---|---|---|---|
 | `must` | Mosto / Grape Must | 1, 3, 9, 27, 81 | All trash ×2 |
 | `bunch` | Racimo / Bunch | 1, 4, 16, 64 | Tangerine gain ×2 |
+| `basket` | Cesta grande / Big Basket | 2, 6, 20, 60 | Feast softcap ×4 (tangerine gain keeps growing linearly for longer) |
 | `heritage` | Herencia / Heritage | 2 | Keep tangerine *automation* items on Harvest |
 | `cellar` | Bodega / Wine Cellar | 2, 8, 32 | Each Harvest cycle starts with 10 / 50 / 250 unspent tangerines |
 | `catcher` | Atrapa-eventos / Event Catcher | 3 | Auto-claim good events (toggle) |
@@ -212,10 +218,11 @@ Helpers: `softcap(x, c) = x ≤ c ? x : c × sqrt(x / c)` (skunks); `softcapLog(
 | `autoFeast` | Festín automático / Auto Feast | 5 | Auto-Feast when gain ≥ threshold × max(1, unspent tangerines), run ≥ 60 s, no challenge active. Threshold selectable 0.5 / 1 / 2 / 4 (default 1) |
 | `den` | Guarida / Den | 6, 20 | Keep 10% / 20% of creatures and crafted items on Feast |
 | `roots` | Raíces / Roots | 10 | Keep research on Harvest |
+| `orchard` | Huerto / Orchard | 25, 80, 250 | Passively earn 1% / 2% / 4% of the current Feast gain as tangerines every second, without resetting (whole tangerines only; counts toward the Harvest cycle and stats; not during challenges, not offline) |
 
 ### 10.5 Long-term milestone — El Contenedor Dorado (The Golden Dumpster)
 
-10 stages bought with grapes: **3, 10, 30, 75, 200, 400, 750, 1,250, 2,000, 3,000**. Each stage: all trash ×2 and tangerine gain ×1.25. The 10th stage crowns you **Rey/Reina del Callejón (Alley Monarch)**: a celebration screen and a permanent crown on the raccoon; the game continues. Shown in the Harvest tab from the first Harvest, and in the goal bar afterwards.
+10 stages bought with grapes: **3, 10, 25, 50, 90, 150, 240, 360, 520, 750**. Each stage: all trash ×2, tangerine gain ×1.25 and Feast softcap ×2. The 10th stage crowns you **Rey/Reina del Callejón (Alley Monarch)**: a celebration screen and a permanent crown on the raccoon; the game continues. Shown in the Harvest tab from the first Harvest, and in the goal bar afterwards.
 
 ## 11. Achievements (33)
 
@@ -266,7 +273,7 @@ On load, if ≥ 60 s passed (cap 8 h): grant passive trash/s × seconds × effic
 Single page, three regions, responsive (stacks vertically < 900 px).
 
 1. **Top bar** — title + raccoon logo; resource bar: 🗑️ trash (big) with "/s" and "/click"; 👕 📰 🍾 (each hidden until first obtained); 🦝 🐀 🦨 counts; 🍊 and 🍇 with the current boost tooltip (hidden until unlocked). Save indicator.
-2. **Goal bar** (full width under the top bar) — label, progress bar, `cur / target`, ETA once `goalEta` unlocked. Goal order: active challenge goal → before first Feast: 1K, 10K, 100K, then "First tangerine (1M)" → before first Harvest: "First grape" (cycle + pending vs 200) → Golden Dumpster next stage → "Alley Monarch!" (complete).
+2. **Goal bar** (full width under the top bar) — label, progress bar, `cur / target`, ETA once `goalEta` unlocked. Goal order: active challenge goal → before first Feast: 1K, 10K, 100K, then "First tangerine (1M)" → before first Harvest: "First grape" (cycle + pending vs 15) → Golden Dumpster next stage → "Alley Monarch!" (complete).
 3. **Left column — the alley**: big clickable dumpster with the raccoon (floating "+N" numbers, rare clothes 👕 pop), skunk button with duration/cooldown bar, active effect chips (icon + shrinking bar + seconds), event card stack (top-right of the page, max 3 visible).
 4. **Right column — tabs** (a tab appears when unlocked; new tab gets a dot):
    - **Pandilla / Gang** — creatures: icon, name, owned, effect, hire ×1/×10/Max (bulk after achievement), cost in red when unaffordable.
@@ -309,19 +316,18 @@ Audio: procedural lo-fi "alley jazz" (soft minor-7th pads, plucked walking bass,
 
 ## 15. Pacing plan (reference bot: 2.5 manual clicks/s, greedy; see ARCHITECTURE §9)
 
-Calibrated with `tools/sim.js` (10 seeds, medians): first Feast 10:42, first Harvest 1:11:54, Paw Strike done 40:07, 9 Feasts before the first Harvest, 19 Feasts and 7 Harvests by 2 h, Golden Dumpster stage 1 at 1:48:43 and stage 10 at ≈ 5:30. No 3-minute window outside a prestige grows trash/s beyond its previous record by more than ×10. At 1 click/s: 14:52 / 1:35:52; at 5 clicks/s: 7:53 / 54:40.
+Calibrated with `tools/sim.js` (10 seeds × 8 h, medians; balance pass 2 after playtest): first Feast 9:00, first Harvest 51:46 (was 1:11:54), Paw Strike done 27:46, 7 Feasts before the first Harvest, 19 Feasts and 8 Harvests by 2 h, Golden Dumpster stage 1 at 2:05 and stage 10 at ≈ 6:10, 10 events in the first hour. No 3-minute window outside a prestige grows trash/s beyond its previous record by more than ×12. At 1 click/s: 13:25 / 1:22:28 (stage 10 ≈ 7:23); at 5 clicks/s: 7:19 / 35:37 (stage 10 ≈ 5:33).
 
 | Minute | What the player does |
 |---|---|
 | 0 | One raccoon, 1 trash per click. Hires a 2nd raccoon at 25. Clothes trickle in (0.1/click). |
 | 1–3 | First opossums (60) → passive trash and paper. Research tab at 100 lifetime trash; Rubber gloves. First **Coat** (3 raccoons + 10 clothes): "wait, I can spend my raccoons?" Skunks unlock at 2,000 run trash. |
 | 3–6 | First patrol → first glass. First Cart, Squad and Perfume. |
-| 6 | **First event (always good)**. Map, Flyers research. |
-| 10–11 | Run total hits 1M → **first Feast**, 1 🍊. Challenges tab appears; Paw Strike available. |
-| 20–40 | 2nd Feast starts Paw Strike (passive only, 500K): done ≈ 38–40 min → base click ×2. 3rd Feast. |
-| 40–57 | Strict Diet (×0.1, 150K) done ≈ 55 min → all trash ×3. Feasts give 2–3 🍊. |
-| 57–70 | Runs of ~3 min, Feasts of 6, 15, 28, 40 🍊 (each a visible step up); Raccoons Only and Recycling Week done in seconds. Harvest tab visible (cycle ≥ 50). |
-| 70–75 | **First Harvest** (cycle ≥ 120 → 1 🍇) → Grape Must. The tangerine shop reset is felt; the next cycle takes ~10 min. |
-| 75–100 | Inflation and Amnesia challenges; Harvests 2–3 (1 🍇 each), Bunch. |
-| 100–120 | Harvests every ~4–5 min with 2, 3, 4, 6, 9 🍇; **Golden Dumpster stage 1** (3 🍇) ≈ 1:50. |
-| 120–330 | Harvests every 5–20 min; stage 2 ≈ 2:05, stage 3 ≈ 2:25, stages 4–6 ≈ 3:00–3:10 (all shops bought), stages 7–10 every ~20–40 min → **Alley Monarch ≈ 5:30**. Afterwards the game continues (endless, logarithmic unspent boosts). |
+| 2:30 | **First event (always good)**; then one every 4–8 min. Map, Flyers research. |
+| 8–10 | Run total hits 1M → **first Feast**, 1 🍊. Challenges tab appears; Paw Strike available. |
+| 18–28 | 2nd Feast starts Paw Strike (passive only, 15 free opossums, 150K): done ≈ 28 min (run ≈ 10 min) → base click ×2; the run ends with an automatic Feast. |
+| 30–45 | 3rd Feast; Strict Diet (×0.1, 40K, ≈ 6 min) done ≈ 41 min → all trash ×3. Feasts give 2–6 🍊. |
+| 45–55 | Runs of ~3 min, Feasts of 6–20 🍊; Raccoons Only (100M, ≈ 7 min). Harvest tab visible (cycle ≥ 10). **First Harvest** ≈ 52 min (cycle ≥ 15 → 1 🍇) → Grape Must. |
+| 55–100 | Inflation, Recycling Week and Amnesia (each 4–10 min, each ending in a Feast); Harvests 2–5 (1–3 🍇), Bunch, Basket. |
+| 100–125 | Harvests every ~5–10 min with 4, 6, 9, 14 🍇; **Golden Dumpster stage 1** (3 🍇) ≈ 2:05. |
+| 125–370 | Harvests every ~10–20 min (20–50 🍇, then hundreds once the monument and Basket raise the Feast softcap); Orchard; stages 3–4 ≈ 3:00–3:30, stages 5–8 ≈ 4:30–5:30 → **Alley Monarch ≈ 6:10**. Afterwards the game continues (endless; the Feast softcap and logarithmic unspent boosts keep the numbers sane). |
