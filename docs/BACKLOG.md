@@ -1,22 +1,22 @@
 # Backlog
 
-Ideas the owner wants to look at once the current work is finished. Not scheduled yet.
+## Parked by the owner
 
-## Owner's ideas (2026-12-13)
-
-1. **More visuals beyond the click area.** Show what the player owns, not only the dumpster: the raccoons in coats, the opossums, the skunks, the upgrades they have bought, and so on.
-2. **More progression layers.** Add further levels of progression beyond the current tangerine → grape chain.
+- **More progression layers** beyond the tangerine → grape chain. The owner decided not to add more progression for now (2026-12-13).
 
 ## Open items
 
-- The music has only been tested against a mock AudioContext; nobody has listened to it yet.
-- Very fast clickers (about 8 clicks/s, autoclicker territory) can still finish Raccoons Only and Inflation in under a minute; at 5/s a single seed of Recycling took 25 s.
-- Not checked in a live run: completing a challenge on screen (completed cards were checked with an injected save).
+- Not checked in a live run: completing a challenge on screen (completed cards were checked with an injected save; the completion flow was seen once with an injected near-goal save).
 - Reduced-motion click feedback was checked by applying the reduced-motion CSS rules by hand; real OS emulation was not available.
-- The Feedback tab has not sent a real message to the author's form yet (flow tested against a dummy address).
+- The Feedback tab has not sent a real message to the author's form yet (flow tested against a dummy address). The owner should send one test from the live site.
+- Even capped at 8 clicks/s, a heavy clicker can finish Recycling Week in under a minute in some runs (sim).
+- Alley scene: only checked with the default "noche" theme; on tall desktop columns the side crop can clip the box, cart and coat a little.
 
 ## Done
 
+- Owner idea 1: the alley scene shows what the player owns (raccoons, opossums, skunks on patrol, crafted recipes, research props, Golden Dumpster tint).
+- Manual clicks hard-capped at 8 per second (extra clicks are ignored, no feedback).
+- Music listened to by the owner: OK.
 - Feedback tab (last tab, always visible): sends ideas, complaints and bugs to the author's Google Form; config in feedback-config.js.
 - 900–1279 px: event cards sit in the alley column under the scene and toasts over the top of the scene, never over the tab panel; the right rail starts at 1280 px.
 - Numbers in text drop trailing zeros (2K, 2.5K, 1.23M); live counters keep fixed precision.
