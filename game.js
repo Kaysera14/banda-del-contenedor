@@ -6,7 +6,7 @@
   const { CONFIG, RESOURCES, CREATURES, RECIPES, RESEARCH, TSHOP, GSHOP, MONUMENT, CHALLENGES, EVENTS, ACHIEVEMENTS } = DATA;
   const STEP = 1 / (CONFIG.TICK_HZ || 10);
   const RENDER_MS = 100;
-  const TABS = ['gang', 'workshop', 'research', 'feast', 'harvest', 'challenges', 'achievements', 'stats', 'options'];
+  const TABS = ['gang', 'workshop', 'research', 'feast', 'harvest', 'challenges', 'achievements', 'stats', 'options', 'feedback'];
   const THEMES = ['noche', 'farola', 'amanecer', 'contraste'];
 
   // ---------------------------------------------------------------- icons
@@ -84,10 +84,12 @@
   function tr(key, params) {
     return (typeof t === 'function') ? t(key, params) : key;
   }
-  // One number format on screen: three significant figures with a suffix (838, 39.2K, 4.20M),
-  // and the decimal separator of the current language (es uses a comma, like its copy does).
+  // Numbers on screen: at most three significant figures with a suffix, and the decimal separator
+  // of the current language (es uses a comma, like its copy does).
+  //   F(n)  for text: trailing zeros dropped, so it reads well inside a sentence (2K, 2.5K, 12.3K, 1.23M, 1.5e6)
+  //   FC(n) for live counters: fixed precision (2.00K, 2.50K), so a ticking number keeps its width
   function dec(s) { return settings.lang === 'es' ? s.replace(/(\d)\.(\d)/g, '$1,$2') : s; }
-  function F(n) {
+  function sig3(n) {
     let s = Engine.fmt(n, settings.notation);
     const m = /^(-?)(\d+)\.(\d+)([A-Za-z]+)$/.exec(s);
     if (m) {
@@ -95,8 +97,11 @@
       const frac = L >= 3 ? '' : m[3].slice(0, 3 - L);
       s = m[1] + m[2] + (frac ? '.' + frac : '') + m[4];
     }
-    return dec(s);
+    return s;
   }
+  function trimZeros(s) { return s.replace(/^(-?\d+)\.(\d*?)0+(?=\D|$)/, (m, a, b) => (b ? a + '.' + b : a)); }
+  function F(n) { return dec(trimZeros(sig3(n))); }
+  function FC(n) { return dec(sig3(n)); }
   function FT(sec) { return Engine.fmtTime(Math.max(0, sec)); }
   function fmtMult(x) {
     if (x < 10) return dec((Math.round(x * 100) / 100).toString());
@@ -534,7 +539,7 @@
     dump.classList.remove('bump'); void dump.offsetWidth; dump.classList.add('bump');
     clothesAcc += (r && r.clothes) || 0;
     // Manual clicks always get a number. Reduced motion: the number fades in place instead of rising.
-    const rect = $('alley').getBoundingClientRect();
+    const rect = alleyOrigin();
     let x = clientX, y = clientY;
     if (x == null) { const d = dump.getBoundingClientRect(); x = d.left + d.width / 2; y = d.top + d.height / 3; }
     spawnFloater(x - rect.left, y - rect.top, '+' + F((r && r.trash) || 0), 'manual');
@@ -542,6 +547,13 @@
       spawnFloater(x - rect.left + 30, y - rect.top + 10, '+' + Math.floor(clothesAcc), 'manual clothes', 'shirt');
       clothesAcc -= Math.floor(clothesAcc);
     }
+  }
+  // Viewport position of the floaters layer (#alley's content box): the alley column can scroll
+  // (900–1279 px, event cards in its flow), and the layer scrolls with it.
+  function alleyOrigin() {
+    const a = $('alley');
+    const r = a.getBoundingClientRect();
+    return { left: r.left + a.clientLeft - a.scrollLeft, top: r.top + a.clientTop - a.scrollTop };
   }
   // Floaters are capped so fast clicking never floods the DOM. When the cap is hit the OLDEST
   // floater is recycled, so a new manual click is never dropped (the old cap silently skipped new
@@ -574,7 +586,7 @@
     lastAutoFloat = now;
     const v = Engine.clickValue(state) * cps;
     if (!(v > 0)) return;
-    const alley = $('alley').getBoundingClientRect();
+    const alley = alleyOrigin();
     const d = $('dumpster').getBoundingClientRect();
     if (!d.width) return;
     spawnFloater(d.left - alley.left + d.width * 0.5, d.top - alley.top + d.height * 0.42, '+' + F(v), 'auto');
@@ -626,23 +638,23 @@
   function renderTop() {
     if (top.lang !== langVer) buildTop();
     const s = state;
-    setText(top.trash, F(s.trash));
+    setText(top.trash, FC(s.trash));
     const perSec = Engine.passiveRate(s) + Engine.clickValue(s) * Engine.autoClicksPerSec(s);
-    setText(top.trashRate, F(perSec) + ' ' + tr('ui.perSecond') + ' · ' + F(Engine.clickValue(s)) + ' ' + tr('ui.perClick'));
+    setText(top.trashRate, FC(perSec) + ' ' + tr('ui.perSecond') + ' · ' + FC(Engine.clickValue(s)) + ' ' + tr('ui.perClick'));
     const rates = Engine.rates(s);
     ['clothes', 'paper', 'glass'].forEach(id => {
       const r = top.res[id];
       const show = Engine.isUnlocked(s, 'res.' + id);
       setHidden(r.node, !show);
       if (!show) return;
-      setText(r.val, F(s[id]));
-      setText(r.rate, rates[id] > 0 ? F(rates[id]) + ' ' + tr('ui.perSecond') : '');
+      setText(r.val, FC(s[id]));
+      setText(r.rate, rates[id] > 0 ? FC(rates[id]) + ' ' + tr('ui.perSecond') : '');
     });
     const tg = top.res.tangerine;
     const showT = Engine.isUnlocked(s, 'res.tangerine');
     setHidden(tg.node, !showT);
     if (showT) {
-      setText(tg.val, F(s.tangerines));
+      setText(tg.val, FC(s.tangerines));
       const orch = Engine.orchardRate ? Engine.orchardRate(s) : 0;
       setText(tg.rate, '×' + fmtMult(Engine.tangerineBoost(s)) + (orch > 0 ? ' · ' + F(orch) + ' ' + tr('ui.perSecond') : ''));
       setTitle(tg.node, tr('res.tangerine.name') + ' — ' + tr('feast.boost', { x: fmtMult(Engine.tangerineBoost(s)) }));
@@ -651,7 +663,7 @@
     const showG = Engine.isUnlocked(s, 'res.grape');
     setHidden(gr.node, !showG);
     if (showG) {
-      setText(gr.val, F(s.grapes));
+      setText(gr.val, FC(s.grapes));
       setText(gr.rate, '×' + fmtMult(Engine.grapeTrashBoost(s)));
       setTitle(gr.node, tr('res.grape.name') + ' — ' + tr('harvest.boost', { x: fmtMult(Engine.grapeTrashBoost(s)), n: fmtMult(Engine.grapeTangerineBoost(s)) }));
     }
@@ -674,7 +686,7 @@
     const done = g.key === 'goal.done';
     const ready = !done && g.target > 0 && g.cur >= g.target;
     setBar($('goalFill'), done || ready ? 1 : (g.pct != null ? g.pct : (g.target ? g.cur / g.target : 0)));
-    setText($('goalNums'), done ? '' : ready ? tr('goal.ready') : F(g.cur) + ' / ' + F(g.target));
+    setText($('goalNums'), done ? '' : ready ? tr('goal.ready') : FC(g.cur) + ' / ' + F(g.target));
     const showEta = !ready && Engine.qol(state, 'goalEta') && g.eta != null && isFinite(g.eta) && g.eta > 0;
     setText($('goalEta'), showEta ? tr('goal.eta', { time: FT(g.eta) }) : '');
     // why this goal matters, or what to do next once it is reached
@@ -732,7 +744,7 @@
   // ---------------------------------------------------------------- alley
   function renderAlley() {
     const s = state;
-    setText($('clickInfo'), '+' + F(Engine.clickValue(s)) + ' ' + tr('ui.perClick'));
+    setText($('clickInfo'), '+' + FC(Engine.clickValue(s)) + ' ' + tr('ui.perClick'));
     setFlag($('dumpster'), 'crowned', s.won);
     setFlag($('dumpster'), 'skunked', s.skunk.active);
     // skunk button
@@ -811,7 +823,7 @@
 
   // ---------------------------------------------------------------- tabs
   function tabUnlocked(id) {
-    if (id === 'gang' || id === 'achievements' || id === 'options') return true;
+    if (id === 'gang' || id === 'achievements' || id === 'options' || id === 'feedback') return true;
     return Engine.isUnlocked(state, 'tab.' + id);
   }
   const tabBtns = {};
@@ -936,7 +948,8 @@
   function renderPane(force) {
     const P = PANES[activeTab];
     const pane = panes[activeTab];
-    const sig = langVer + '|' + structVer + '|' + P.sig();
+    // P.stable: the pane does not depend on game structure (a rebuild would only drop focus/typing)
+    const sig = langVer + '|' + (P.stable ? '' : structVer) + '|' + P.sig();
     if (force || pane.sig !== sig) {
       pane.sig = sig;
       pane.root.innerHTML = '';
@@ -1396,7 +1409,7 @@
         const frac = next > prev ? (s.runTotal - prev) / (next - prev) : 0;
         setBar(refs.progBar._fill, frac);
         const left = Math.max(0, next - s.runTotal);
-        setText(refs.progText, tr(gain >= 1 ? 'feast.progress' : 'feast.progressFirst', { left: F(left) }) + ' · ' + F(s.runTotal) + ' / ' + F(next));
+        setText(refs.progText, tr(gain >= 1 ? 'feast.progress' : 'feast.progressFirst', { left: F(left) }) + ' · ' + FC(s.runTotal) + ' / ' + F(next));
         updateShop(refs.shop, 'tshop');
       },
     },
@@ -1478,7 +1491,8 @@
     challenges: {
       sig() {
         const s = state;
-        return CHALLENGES.map(c => challengeStatus(c.id) + ':' + F(Engine.challengeGoal(s, c.id))).join(',');
+        // a completed challenge shows no goal, so its (still scaling) goal must not rebuild the pane
+        return CHALLENGES.map(c => { const st = challengeStatus(c.id); return st + (st === 'done' ? '' : ':' + F(Engine.challengeGoal(s, c.id))); }).join(',');
       },
       build(root, refs) {
         root.appendChild(paneHead(tr('challenges.title')));
@@ -1499,13 +1513,19 @@
             grid.appendChild(card);
             return;
           }
-          if (st === 'done') hd._extra.appendChild(icon('check'));
-          card.appendChild(h('p', 'desc', tr('challenge.' + c.id + '.desc', { goal: F(Engine.challengeGoal(state, c.id)) })));
-          card.appendChild(h('p', 'restrict', tr('challenge.' + c.id + '.restrict', { goal: F(Engine.challengeGoal(state, c.id)) })));
-          card.appendChild(h('p', 'goal-line', tr('challenges.goal', { goal: F(Engine.challengeGoal(state, c.id)) })));
+          const goal = F(Engine.challengeGoal(state, c.id));
+          if (st === 'done') {
+            // Done: "Completed" and the permanent reward only. No goal: goals scale with the best run,
+            // so the number it would show now is not the one that was beaten.
+            hd._extra.appendChild(icon('check'));
+          } else {
+            card.appendChild(h('p', 'desc', tr('challenge.' + c.id + '.desc', { goal })));
+            card.appendChild(h('p', 'restrict', tr('challenge.' + c.id + '.restrict', { goal })));
+            card.appendChild(h('p', 'goal-line', tr('challenges.goal', { goal })));
+          }
           const rw = h('p', 'reward');
           rw.appendChild(h('span', 'reward-k', tr('challenges.reward')));
-          rw.appendChild(document.createTextNode(tr('challenge.' + c.id + '.reward', { goal: F(Engine.challengeGoal(state, c.id)) })));
+          rw.appendChild(document.createTextNode(tr('challenge.' + c.id + '.reward', { goal })));
           card.appendChild(rw);
           const ref = { id: c.id, card, hd };
           if (st === 'active') {
@@ -1531,7 +1551,7 @@
         refs.cards.forEach(r => {
           if (r.bar) {
             const p = Engine.challengeProgress(s);
-            if (p) { setBar(r.bar._fill, p.cur / p.goal); setText(r.prog, F(Math.min(p.cur, p.goal)) + ' / ' + F(p.goal)); }
+            if (p) { setBar(r.bar._fill, p.cur / p.goal); setText(r.prog, FC(Math.min(p.cur, p.goal)) + ' / ' + F(p.goal)); }
           }
           if (r.start) setAction(r.start, !s.challenge.active);
         });
@@ -1675,6 +1695,267 @@
       },
       update() { /* static */ },
     },
+  };
+
+  // ---------------------------------------------------------------- feedback tab
+  // Ideas, complaints and bugs go to the author's Google Form: a hidden POST to its formResponse
+  // address (configuration and how to fill it in: feedback-config.js). Always visible, last tab.
+  // The draft lives here, not in the DOM, so a pane rebuild (prestige, language) never loses it.
+  Object.assign(LUCIDE, {
+    send: '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+    wifiOff: '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
+  });
+  // [id, value sent to the form] — the form's multiple-choice options are the English words
+  const FB_TYPES = [['idea', 'Idea'], ['complaint', 'Complaint'], ['bug', 'Bug'], ['other', 'Other']];
+  const FB_SENT_KEY = 'bandaContenedor.feedbackSent';
+  const FB_MAX_SENT = 20;
+  const FB_CONTACT_MAX = 200;
+  const fbDraft = { type: 'idea', message: '', contact: '' };
+  let fbStatus = null;      // null | 'sending' | 'sent' | 'error' | 'offline' | 'empty' | 'wait'
+  let fbSending = false;
+
+  function fbConfig() {
+    const c = (typeof FEEDBACK !== 'undefined' && FEEDBACK && typeof FEEDBACK === 'object') ? FEEDBACK : {};
+    const f = c.fields || {};
+    const entry = (v) => { v = String(v || '').trim(); return /^\d+$/.test(v) ? 'entry.' + v : v; };
+    return {
+      action: String(c.formAction || '').trim().replace(/\/viewform(\?.*)?$/, '/formResponse'),
+      fields: { type: entry(f.type), message: entry(f.message), contact: entry(f.contact), meta: entry(f.meta) },
+      version: String(c.version || '').trim(),
+      maxLength: c.maxLength > 0 ? Math.floor(c.maxLength) : 1000,
+      cooldown: c.cooldownSeconds >= 0 ? Number(c.cooldownSeconds) : 60,
+    };
+  }
+  function fbConfigured(cfg) { return /^https:\/\/\S+$/.test(cfg.action) && !!cfg.fields.message; }
+  function fbLoadSent() {
+    try {
+      const a = JSON.parse(localStorage.getItem(FB_SENT_KEY));
+      return Array.isArray(a) ? a.filter(x => x && typeof x.m === 'string' && Number.isFinite(x.t)) : [];
+    } catch (e) { return []; }
+  }
+  function fbStoreSent(list) { try { localStorage.setItem(FB_SENT_KEY, JSON.stringify(list.slice(0, FB_MAX_SENT))); } catch (e) { /* storage blocked */ } }
+  function fbWaitLeft(cfg) {
+    const last = fbLoadSent()[0];
+    return last ? Math.max(0, Math.ceil(cfg.cooldown - (Date.now() - last.t) / 1000)) : 0;
+  }
+  // build number = the ?v= cache-buster on the game.js script tag
+  function fbBuild() {
+    const sc = document.querySelector('script[src*="game.js"]');
+    const m = sc && /[?&]v=([^&#]+)/.exec(sc.getAttribute('src') || '');
+    return m ? m[1] : '';
+  }
+  function fbAgent() {
+    const ua = navigator.userAgent || '';
+    const pick = (re, name) => { const m = re.exec(ua); return m ? name + ' ' + m[1] : null; };
+    const br = pick(/Edg\/(\d+)/, 'Edge') || pick(/OPR\/(\d+)/, 'Opera') || pick(/Firefox\/(\d+)/, 'Firefox') ||
+      pick(/Chrome\/(\d+)/, 'Chrome') || pick(/Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari/, 'Safari') || 'other browser';
+    const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad|iPod/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows'
+      : /Mac OS X/.test(ua) ? 'macOS' : /CrOS/.test(ua) ? 'ChromeOS' : /Linux/.test(ua) ? 'Linux' : 'other OS';
+    return br + ' · ' + os + ' · ' + window.innerWidth + '×' + window.innerHeight;
+  }
+  // "Game info": what helps the author place a report. Shown to the player before sending.
+  function fbMeta(cfg) {
+    const st = state.stats;
+    const b = fbBuild();
+    const ver = cfg.version ? cfg.version + (b ? ' (build ' + b + ')' : '') : (b ? 'build ' + b : 'unknown version');
+    return [ver, 'lang ' + settings.lang, 'played ' + FT(st.playTime), 'feasts ' + st.feasts, 'harvests ' + st.harvests, fbAgent()].join(' · ');
+  }
+  function fbSend(refs) {
+    const cfg = fbConfig();
+    if (!fbConfigured(cfg) || fbSending) return;
+    const msg = fbDraft.message.trim().slice(0, cfg.maxLength);
+    if (!msg) { fbStatus = 'empty'; sfx('error'); fbUpdate(refs); return; }
+    if (fbWaitLeft(cfg) > 0) { fbStatus = 'wait'; sfx('error'); fbUpdate(refs); return; }
+    if (navigator.onLine === false) { fbStatus = 'offline'; sfx('error'); fbUpdate(refs); return; }
+    const type = FB_TYPES.find(x => x[0] === fbDraft.type) || FB_TYPES[0];
+    const contact = fbDraft.contact.trim().slice(0, FB_CONTACT_MAX);
+    const body = new URLSearchParams();
+    if (cfg.fields.type) body.append(cfg.fields.type, type[1]);
+    body.append(cfg.fields.message, msg);
+    if (cfg.fields.contact && contact) body.append(cfg.fields.contact, contact);
+    if (cfg.fields.meta) body.append(cfg.fields.meta, fbMeta(cfg));
+    fbSending = true; fbStatus = 'sending'; fbUpdate(refs);
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, 15000);
+    let req;
+    try {
+      req = fetch(cfg.action, {
+        method: 'POST', mode: 'no-cors',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(), signal: ctrl ? ctrl.signal : undefined,
+      });
+    } catch (e) { req = Promise.reject(e); }
+    req.then(() => {
+      // no-cors: the answer is opaque, so reaching the server is the only success signal there is
+      const list = fbLoadSent();
+      list.unshift({ t: Date.now(), type: type[0], m: msg });
+      fbStoreSent(list);
+      fbDraft.message = '';
+      fbStatus = 'sent';
+      sfx('claim');
+    }, () => {
+      fbStatus = navigator.onLine === false ? 'offline' : 'error';
+      sfx('error');
+    }).then(() => {
+      clearTimeout(timer);
+      fbSending = false;
+      if (activeTab === 'feedback') renderPane(true);
+    });
+  }
+  function fbUpdate(refs) {
+    if (!refs || !refs.ta) return;
+    const cfg = fbConfig();
+    refs.typeBtns.forEach(b => {
+      const on = fbDraft.type === b._k;
+      setFlag(b, 'on', on);
+      if (b._p !== on) { b._p = on; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+    });
+    const ph = tr('feedback.placeholder.' + fbDraft.type);
+    if (refs.ta.placeholder !== ph) refs.ta.placeholder = ph;
+    const len = refs.ta.value.length;
+    setText(refs.count, tr('feedback.count', { n: len, x: cfg.maxLength }));
+    setFlag(refs.count, 'near', len >= cfg.maxLength * 0.9);
+    if (refs.meta) setText(refs.meta, fbMeta(cfg));
+    if (!refs.send) return;
+    const wait = fbWaitLeft(cfg);
+    const empty = !fbDraft.message.trim();
+    setText(refs.sendLabel, tr(fbSending ? 'feedback.sending' : 'feedback.send'));
+    setAction(refs.send, !fbSending && !empty && wait <= 0);
+    refs.send.setAttribute('aria-disabled', (fbSending || empty || wait > 0) ? 'true' : 'false');
+    // one status line: what just happened first, then the cooldown
+    let kind = fbStatus;
+    if (kind === 'wait' && wait <= 0) kind = fbStatus = null;
+    if (!kind && wait > 0) kind = 'wait';
+    const text = !kind ? '' : kind === 'wait' ? tr('feedback.wait', { s: wait }) : tr('feedback.' + kind);
+    const st = refs.status;
+    if (st._k !== kind || st._t2 !== text) {
+      st._k = kind; st._t2 = text;
+      st.innerHTML = '';
+      st.className = 'fb-status' + (kind ? ' ' + kind : '');
+      if (kind) {
+        const ico = { sending: 'send', sent: 'check', error: 'alert', offline: 'wifiOff', empty: 'info', wait: 'hourglass' }[kind];
+        st.appendChild(icon(ico));
+        st.appendChild(h('span', null, text));
+      }
+    }
+  }
+  function fbField(labelText, control, id) {
+    const wrap = h('div', 'fb-field');
+    const lab = h('label', 'fb-label', labelText);
+    lab.htmlFor = id;
+    control.id = id;
+    wrap.appendChild(lab);
+    wrap.appendChild(control);
+    return wrap;
+  }
+  PANES.feedback = {
+    stable: true,
+    sig() { return 'fb' + (fbConfigured(fbConfig()) ? 1 : 0); },
+    build(root, refs) {
+      const cfg = fbConfig();
+      const ok = fbConfigured(cfg);
+      root.appendChild(paneHead(tr('tab.feedback')));
+      root.appendChild(h('p', 'pane-intro', tr('feedback.intro')));
+      const form = h('div', 'fb-form');
+      // type: a segmented control
+      const typeWrap = h('div', 'fb-field');
+      const typeLab = h('span', 'fb-label', tr('feedback.type'));
+      typeLab.id = 'fbTypeLabel';
+      typeWrap.appendChild(typeLab);
+      const seg = h('div', 'fb-seg');
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-labelledby', 'fbTypeLabel');
+      refs.typeBtns = FB_TYPES.map(([k]) => {
+        const b = btn('fb-seg-btn', tr('feedback.type.' + k), () => {
+          if (fbDraft.type === k) return;
+          fbDraft.type = k; sfx('toggle'); fbUpdate(refs);
+        });
+        b._k = k;
+        seg.appendChild(b);
+        return b;
+      });
+      typeWrap.appendChild(seg);
+      form.appendChild(typeWrap);
+      // message + counter
+      refs.ta = h('textarea', 'fb-text');
+      refs.ta.maxLength = cfg.maxLength;
+      refs.ta.rows = 6;
+      refs.ta.value = fbDraft.message;
+      refs.ta.addEventListener('input', () => {
+        fbDraft.message = refs.ta.value;
+        if (fbStatus && fbStatus !== 'sending') fbStatus = null;
+        fbUpdate(refs);
+      });
+      const msgField = fbField(tr('feedback.message'), refs.ta, 'fbMessage');
+      refs.count = h('span', 'fb-count');
+      refs.count.setAttribute('aria-live', 'off');
+      msgField.appendChild(refs.count);
+      form.appendChild(msgField);
+      // optional contact
+      const contact = h('input', 'fb-input');
+      contact.type = 'text';
+      contact.maxLength = FB_CONTACT_MAX;
+      contact.autocomplete = 'off';
+      contact.spellcheck = false;
+      contact.value = fbDraft.contact;
+      contact.addEventListener('input', () => { fbDraft.contact = contact.value; });
+      const cField = fbField(tr('feedback.contact'), contact, 'fbContact');
+      const hint = h('p', 'fb-hint', tr('feedback.contactHint'));
+      hint.id = 'fbContactHint';
+      contact.setAttribute('aria-describedby', 'fbContactHint');
+      cField.appendChild(hint);
+      form.appendChild(cField);
+      // what goes along with the message, in plain sight
+      const meta = h('div', 'fb-meta');
+      meta.appendChild(h('span', 'fb-label', tr('feedback.info')));
+      refs.meta = h('code', 'fb-meta-v', fbMeta(cfg));
+      meta.appendChild(refs.meta);
+      form.appendChild(meta);
+      // send, or a quiet note while the author has not set the form up
+      const actions = h('div', 'fb-actions');
+      if (ok) {
+        refs.send = btn('btn', '', () => fbSend(refs));
+        refs.send.appendChild(icon('send'));
+        refs.sendLabel = h('span');
+        refs.send.appendChild(refs.sendLabel);
+        actions.appendChild(refs.send);
+        refs.status = h('p', 'fb-status');
+        refs.status.setAttribute('role', 'status');
+        refs.status.setAttribute('aria-live', 'polite');
+        actions.appendChild(refs.status);
+      } else {
+        const note = h('p', 'fb-note');
+        note.appendChild(icon('info'));
+        note.appendChild(h('span', null, tr('feedback.notConfigured')));
+        actions.appendChild(note);
+      }
+      form.appendChild(actions);
+      root.appendChild(form);
+      // the player's own copy of what they sent (this device only)
+      const sent = fbLoadSent();
+      if (sent.length) {
+        const head = h('div', 'section-head');
+        head.appendChild(h('h3', 'section-title', tr('feedback.recent')));
+        head.appendChild(h('span', 'fb-hint', tr('feedback.recentHint')));
+        root.appendChild(head);
+        const ul = h('ul', 'fb-recent');
+        let when = null;
+        try { when = new Intl.DateTimeFormat(settings.lang, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { when = null; }
+        sent.forEach(x => {
+          const li = h('li');
+          const top = h('div', 'fb-recent-head');
+          const kind = FB_TYPES.some(tp => tp[0] === x.type) ? x.type : 'other';
+          top.appendChild(h('span', 'fb-recent-type', tr('feedback.type.' + kind)));
+          top.appendChild(h('span', 'fb-recent-t', when ? when.format(new Date(x.t)) : new Date(x.t).toLocaleString()));
+          li.appendChild(top);
+          li.appendChild(h('p', 'fb-recent-m', x.m));
+          ul.appendChild(li);
+        });
+        root.appendChild(ul);
+      }
+      fbUpdate(refs);
+    },
+    update(refs) { fbUpdate(refs); },
   };
 
   // ---------------------------------------------------------------- pane helpers

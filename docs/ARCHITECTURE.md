@@ -15,6 +15,7 @@ banda-del-contenedor/
                   except inside serialize() — see §4.14. Runs in browser and Node.
   i18n.js         I18N dictionaries {es, en}, t(), LANGS                         (i18n agent)
   music.js        procedural Web Audio music + SFX, Music global                 (audio agent)
+  feedback-config.js  FEEDBACK global: the Google Form the Feedback tab posts to (UI agent)
   game.js         DOM, rendering, input, loop, save/load, settings, notifications (UI agent)
   tools/sim.js    Node balance simulator with a greedy bot                       (sim agent)
   docs/GDD.md, docs/ARCHITECTURE.md
@@ -28,6 +29,7 @@ banda-del-contenedor/
 <script src="engine.js"></script>
 <script src="i18n.js"></script>
 <script src="music.js"></script>
+<script src="feedback-config.js"></script>
 <script src="game.js"></script>
 ```
 
